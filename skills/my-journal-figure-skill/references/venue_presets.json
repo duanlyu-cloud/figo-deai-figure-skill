@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "presets": {
+    "aas_double": {
+      "label": "Acta Automatica Sinica / 自动化学报 (Double-Column Full Width)",
+      "language": "zh-CN",
+      "width_mm": 172.0,
+      "canvas_w": 1300,
+      "min_cjk_pt": 7.0,
+      "min_latin_pt": 6.5,
+      "min_cjk_px_at_1300": 19.0,
+      "font_title": "'PH Termes', 'SimHei', sans-serif",
+      "font_body": "'PH Termes', 'SimSun', serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "NEVER apply font-weight=bold to SimHei (causes Chromium Skia Type 3 fallback). Keep all CJK >= 19.0 px on 1300 px canvas (>= 7.13 pt at 172.00 mm)."
+    },
+    "aas_single": {
+      "label": "Acta Automatica Sinica / 自动化学报 (Single Column)",
+      "language": "zh-CN",
+      "width_mm": 82.0,
+      "canvas_w": 680,
+      "min_cjk_pt": 7.0,
+      "min_latin_pt": 6.5,
+      "min_cjk_px_at_1300": 21.0,
+      "font_title": "'PH Termes', 'SimHei', sans-serif",
+      "font_body": "'PH Termes', 'SimSun', serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "Single-column Chinese figure; keep text concise and >= 21 px on 680 px canvas (>= 7.1 pt at 82 mm)."
+    },
+    "ieee_double": {
+      "label": "IEEE Transactions / T-RO / TPAMI / ICRA (Double-Column Full Width)",
+      "language": "en",
+      "width_mm": 178.0,
+      "canvas_w": 1300,
+      "min_cjk_pt": 0.0,
+      "min_latin_pt": 6.5,
+      "min_cjk_px_at_1300": 18.0,
+      "font_title": "'PH Termes', 'Times New Roman', serif",
+      "font_body": "'PH Termes', 'Times New Roman', serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "Standard IEEE 7.0 in (178 mm) full-width figure. Use bold Times New Roman / TeX Gyre Termes for titles."
+    },
+    "ieee_single": {
+      "label": "IEEE Transactions / ICRA (Single Column)",
+      "language": "en",
+      "width_mm": 88.0,
+      "canvas_w": 680,
+      "min_cjk_pt": 0.0,
+      "min_latin_pt": 6.5,
+      "min_cjk_px_at_1300": 19.0,
+      "font_title": "'PH Termes', 'Times New Roman', serif",
+      "font_body": "'PH Termes', 'Times New Roman', serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "Standard IEEE 3.46 in (88 mm) single-column figure."
+    },
+    "cvpr_double": {
+      "label": "CVPR / ICCV / ECCV (Double-Column Full Width)",
+      "language": "en",
+      "width_mm": 174.0,
+      "canvas_w": 1300,
+      "min_cjk_pt": 0.0,
+      "min_latin_pt": 6.5,
+      "min_cjk_px_at_1300": 18.0,
+      "font_title": "'PH Termes', 'Times New Roman', serif",
+      "font_body": "'PH Termes', 'Times New Roman', serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "Standard CVPR 6.875 in (~174 mm) overview pipeline width. Organic top-scenario + Model Zoo + executor flow."
+    },
+    "neurips_full": {
+      "label": "NeurIPS / ICML / ICLR (Single-Column Full Textwidth)",
+      "language": "en",
+      "width_mm": 139.7,
+      "canvas_w": 1100,
+      "min_cjk_pt": 0.0,
+      "min_latin_pt": 6.5,
+      "min_cjk_px_at_1300": 18.0,
+      "font_title": "'PH Termes', 'Times New Roman', serif",
+      "font_body": "'PH Termes', 'Times New Roman', serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "NeurIPS 5.5 in (139.7 mm) full textwidth."
+    },
+    "nature_double": {
+      "label": "Nature / Nature Communications (Full Two-Column Width)",
+      "language": "en",
+      "width_mm": 180.0,
+      "canvas_w": 1300,
+      "min_cjk_pt": 0.0,
+      "min_latin_pt": 6.0,
+      "min_cjk_px_at_1300": 17.0,
+      "font_title": "'PH Termes', 'Arial', sans-serif",
+      "font_body": "'PH Termes', 'Arial', sans-serif",
+      "font_math": "'Times New Roman', serif",
+      "max_single_image_share": 0.35,
+      "notes": "Nature family 180 mm max width, crisp sans/serif labels, lowercase bold panel letters (a, b, c)."
+    }
+  }
+}
