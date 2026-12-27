@@ -6,6 +6,8 @@ Start with the relationship the reader must recover. Remove decorative chrome, r
 
 ## 2. Evidence at print scale
 
+For physical subjects, apply the [asset selection and verification workflow](physical_elements.md). Prefer identifiable author photographs, observed outputs or verified CAD. Look up a suitable classic paper or leading journal figure if needed. For an illustrative object with no suitable source, use an image model when allowed and disclose the result. Keep overlays and data-driven geometry editable. Avoid drawing complex physical subjects entirely from generic code primitives.
+
 Select the least ambiguous representation. A diagram can explain a coupling more clearly than a photograph. Use measurements for magnitude, mechanisms for causality and images for visible phenomena. Group assets by evidence type. Keep a scale bar and source whenever scale matters. A label over a generated render must not suggest an observed device or a measured segmentation. Do not place two unrelated studies on a shared axis. Verify every borrowed panel using [the reviewer guide](reviewer.md).
 
 ## 3. Reference Color Palette & Surface Hierarchy

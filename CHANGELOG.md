@@ -2,6 +2,10 @@
 
 ## v1.1 · Scientific figure review / 论文配图审稿
 
+**v1.1 补充指南**　[具体元素取材](skills/my-journal-figure-skill/references/physical_elements.md)覆盖作者实物素材、原始观测、经典论文子图和生成式单体示意。下载带 `-full.zip` 后缀的完整包即可使用。命令和配置格式保持不变。
+
+**v1.1 guide update**　The `-full.zip` package includes [physical asset selection](skills/my-journal-figure-skill/references/physical_elements.md), illustration prompts and a print-size recognition check. CLI behavior and configuration are unchanged.
+
 ### 中文
 
 - 新增离线命令 `review-figures`。用编译稿、单图 PDF、图注和公式定位词检查子图字母及公式的单次、重复和区间引用。可用 SHA-256 固定稿件版本。

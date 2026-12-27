@@ -6,7 +6,7 @@ description: >-
   and multi-panel review figures. Check evidence, captions, equation
   references, source credits and print legibility against the manuscript.
   Supports editable SVG, optional Figo/draw.io and PDF preflight.
-  论文配图、科研绘图、图文一致性核查、审稿与去 AI 化。Use a plotting workflow for pure data charts.
+  论文配图、科研绘图、实物素材选取、文献图元溯源、生成式示意图、图文一致性核查与去 AI 化。Use a plotting workflow for pure data charts.
 metadata:
   version: "1.1"
   upstream-baseline: "v1.0.0"
@@ -21,6 +21,14 @@ Work in the user's language. Keep manuscript, standalone art and skill versions 
 - **Review existing work** — read [the reviewer guide](references/reviewer.md). Inspect the rendered figure, caption, surrounding text and cited evidence. Include the rest of the figure set for consistency when the request covers the paper. Give a verdict limited to the artwork and rank concrete changes. Do not redraw, upload or edit manuscript sources solely because a review was requested.
 - **Create or revise** — establish a one-sentence claim and trace it to manuscript text, a derivation or data. Read [visual grammar](references/visual_grammar.md) and [venue presets](references/venue_presets.json). Sketch the smallest representation that expresses the claim, then apply the review below. Preserve the user's existing tools and editable sources where practical.
 - **Check files** — use the CLI below. A machine check covers only the tests it ran. Missing inputs, unreadable labels, fallback exports or unchecked sources stay explicitly unresolved.
+
+## 实体素材优先 / Show concrete objects
+
+For figures with real equipment, parts, specimens, environments or visible phenomena, follow [the visual asset workflow](references/physical_elements.md) before arranging the panels. Apply it during review as well.
+
+1. **先定实物，再排版。** 列出需要辨认的实体及关键特征。优先选用作者的实拍、实验图、原始观测或真实 CAD 渲染。缺合适素材时，主动查找与对象、工况相符的经典论文或领域顶刊原图，核对图号、图注、署名、裁改和复用依据。
+2. **缺的是外观示意时，调用生图模型。** 在任务及投稿规范允许时，为单个实体生成无字、可分离、视角一致的技术插图。核对结构、接口和比例，标明生成示意并记录来源。缺的是实测证据时，保留待核、缩小论断或删去该项。严禁用生成图冒充观测、试验、仿真结果或数据。
+3. **代码负责精确表达。** 让 SVG、Figo 或排版工具处理版式、连线、标注、公式、坐标和基于数据的曲线。避免用基础几何形状、通用图标或成排卡片拼出复杂设备。纯数学、逻辑与几何图可直接矢量绘制。缩到刊印尺寸，遮住名称，确认关键实体及其相互作用仍能辨认。
 
 ## Before drawing or recommending acceptance
 

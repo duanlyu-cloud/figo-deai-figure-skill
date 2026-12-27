@@ -18,6 +18,7 @@ Technical results cover the recorded export only. Check the matching editable fi
 
 ## Review still required
 
+- At print width, hide the labels and check the identity, key parts and interfaces of physical subjects. Record the source or generation details and disclosure for any illustrative replacement.
 - Compare each panel's device, signal, units, conditions and interpretation with the primary source or underlying data. Label simulations and illustrations.
 - Check actual uses against the records, the applicable license or permission, any third-party exceptions, the credit line and modifications.
 - Compare all references, panel letters and legend symbols with the final compiled paper. Examine fine text, axes and feedback paths at print width and in grayscale.

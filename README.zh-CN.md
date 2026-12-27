@@ -10,6 +10,8 @@
 
 面向中英文论文的科研绘图与审稿技能。可绘制可编辑的流程图、架构图、控制闭环和机理图，也能将已有图件与编译稿逐项比对。v1.1 新增子图标记、公式引用、有效分辨率、裁切、素材用途和部分 draw.io 差异检查。科学论断和复用依据需由审稿人核实。
 
+**具体对象优先使用实体素材。** 设备、部件与环境优先选实物照片、真实观测或已核实的 CAD。必要时引用经典论文和高水平期刊的合适子图，或在允许时调用生图模型生成有明确标注的单体示意。用代码精确处理版式、数据、公式与连线。详见[实体素材选取、生成与验收](skills/my-journal-figure-skill/references/physical_elements.md)。
+
 ![顶刊去 AI 味科研绘图示例](./docs/showcase_preview.png)
 
 ---
@@ -46,6 +48,7 @@ figo-deai-figure-skill/
         │   ├── figure_cli.py          # 9 子命令 CLI（图文审查、环境探测、网格裁图、3D 抠图、门控导出、PDF 预检、拼图、版权报告）
         │   └── journal_svg_kit.py     # 可移植 6 层顶刊 SVG 构图套件（兼容 Figo / 独立降级双模式）
         ├── references/
+        │   ├── physical_elements.md   # 实物取材、经典论文选图、生图提示与验收
         │   ├── reviewer.md            # 中文审稿指南
         │   ├── review_spec.md         # 审查清单结构和检测范围
         │   ├── visual_grammar.md      # CVPR / IEEE / Nature / 中文期刊视觉语法与禁令清单
@@ -59,7 +62,7 @@ figo-deai-figure-skill/
 
 ## 安装指南
 
-将 [v1.1 技能压缩包](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1.zip) 解压到技能根目录，确认其下直接包含 `my-journal-figure-skill/SKILL.md`。也可以使用下面的仓库安装脚本。安装脚本会替换同名目录，请先保留自己的修改。下文命令从仓库根目录运行。使用压缩包时进入解压后的技能文件夹，并去掉命令中的 `skills/my-journal-figure-skill/` 前缀。
+将 [v1.1 完整技能包（含实体素材指南）](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1-full.zip) 解压到技能根目录，确认其下直接包含 `my-journal-figure-skill/SKILL.md`。也可以使用下面的仓库安装脚本。安装脚本会替换同名目录，请先保留自己的修改。下文命令从仓库根目录运行。使用压缩包时进入解压后的技能文件夹，并去掉命令中的 `skills/my-journal-figure-skill/` 前缀。
 
 可以用 `uv run` 自动准备脚本依赖，也可使用 Python 3.10+ 并安装 PyMuPDF、Pillow 和 NumPy。在技能目录下执行 `python scripts/figure_cli.py --version` 可确认版本。
 

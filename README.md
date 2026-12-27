@@ -10,6 +10,8 @@
 
 Design and review scientific figures for Chinese and English manuscripts. Build an editable diagram or check an existing one against the submitted PDF. Version 1.1 checks panel labels, equation references, effective image resolution, crop loss, evidence records and selected draw.io differences. It keeps technical findings separate from a reviewer's interpretation of data and reuse terms.
 
+**Physical subjects.** Prefer author photos, real observations or validated CAD. When needed, use a verified panel from a classic paper or a leading journal. If only an illustration is missing, an image model can produce a labeled, structurally checked object when permitted. Use code for precise layout, data, formulas and overlays. See the [asset selection guide](skills/my-journal-figure-skill/references/physical_elements.md).
+
 ![Top-Journal De-AI Showcase](./docs/showcase_preview.png)
 
 ---
@@ -46,6 +48,7 @@ figo-deai-figure-skill/
         │   ├── figure_cli.py          # 9-subcommand CLI (review-figures, env, grid, crop, matte, gate-export, preflight, contact-sheet, report)
         │   └── journal_svg_kit.py     # Portable 6-layer SVG engine (Figo + standalone fallback)
         ├── references/
+        │   ├── physical_elements.md   # Physical subjects, source selection and image prompts
         │   ├── reviewer.md            # Scientific review guide in Chinese
         │   ├── review_spec.md         # Offline spec and limitations
         │   ├── visual_grammar.md      # CVPR / IEEE / Nature De-AI visual rules
@@ -59,7 +62,7 @@ figo-deai-figure-skill/
 
 ## Installation
 
-Extract the [v1.1 skill ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1.zip) into your agent's skills directory so that `my-journal-figure-skill/SKILL.md` is directly beneath it. Alternatively, use the repository installers below. Save local edits first because the installers replace the target directory. The CLI examples below run from a repository checkout. For the ZIP, run from the extracted skill folder and drop the `skills/my-journal-figure-skill/` prefix.
+Extract the [complete v1.1 ZIP with the physical asset guide](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1-full.zip) into your agent's skills directory so that `my-journal-figure-skill/SKILL.md` is directly beneath it. Alternatively, use the repository installers below. Save local edits first because the installers replace the target directory. The CLI examples below run from a repository checkout. For the ZIP, run from the extracted skill folder and drop the `skills/my-journal-figure-skill/` prefix.
 
 Use `uv run` for inline dependencies, or Python 3.10+ with PyMuPDF, Pillow and NumPy. Check the installed version with `python scripts/figure_cli.py --version` inside the skill folder.
 
