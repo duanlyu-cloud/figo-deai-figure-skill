@@ -1,127 +1,54 @@
 ---
 name: my-journal-figure-skill
 description: >-
-  Top-journal "De-AI" concrete-visual scientific figure toolkit built on Figo
-  (PaperHarness) for Chinese and English venues (CVPR, NeurIPS, ICRA, IEEE
-  Transactions, Nature, Acta Automatica Sinica). Use when designing, upgrading,
-  or de-AI-ifying scientific flowcharts, architecture diagrams, system
-  pipelines, closed-loop frameworks, or mechanism schematics using real
-  open-access frontier-paper visuals, official tech logos, alpha-matted 3D
-  renders, minimal text per box, editable SVG/draw.io/PDF outputs, and
-  automated Figo + PyMuPDF publication preflight QA. Not for pure statistical
-  charts (use scientific-visualization).
+  Design, revise or peer-review Chinese and English scientific figures,
+  including architecture diagrams, mechanisms, control loops, pipelines
+  and multi-panel review figures. Check evidence, captions, equation
+  references, source credits and print legibility against the manuscript.
+  Supports editable SVG, optional Figo/draw.io and PDF preflight.
+  论文配图、科研绘图、图文一致性核查、审稿与去 AI 化。Use a plotting workflow for pure data charts.
+metadata:
+  version: "1.1"
+  upstream-baseline: "v1.0.0"
 ---
 
-# My Journal Figure Skill (Top-Journal De-AI Scientific Figure Toolkit)
+# Scientific figure design and peer review · v1.1
 
-## Overview
+Work in the user's language. Keep manuscript, standalone art and skill versions distinct. Use the current compiled submission as the numbering authority when available. If it differs from a local draft, identify both and never combine their numbering. Keep input files intact. Put diagnostics and proposed edits in separate outputs.
 
-A reusable, venue-adaptable workflow and Python toolkit built on top of **[Figo (`PaperHarness`)](https://github.com/jzx05/PaperHarness)** for producing publication-grade scientific **flowcharts, architecture diagrams, system pipelines, closed-loop frameworks, and mechanism schematics** — turning generic "AI-looking box diagrams" into intuitive, concrete, top-journal visuals:
+## Choose the task
 
-1. **Strict Paper Grounding & Minimal Box Copy**: Extract only authentic modules, I/O signals, tensor shapes, equations, and cross-references from the paper. Keep each box to **1–4 concise words/symbols** (zero prose walls or numbered bullet cards).
-2. **Concrete Visuals First (3-Tier Asset Strategy)**: Replace abstract empty boxes with real open-access frontier-paper visuals (CC BY 4.0 / arXiv) and official tech vector logos (`PyTorch`, `NVIDIA`, `OpenAI`, `Python`, etc.), using zero-text alpha-matted 3D renders only when no real visual exists.
-3. **Portable Top-Journal SVG Kit** ([scripts/journal_svg_kit.py](./scripts/journal_svg_kit.py)): 6-layer semantic SVG builder with CVPR/IEEE/Nature visual grammar, TrueType CJK + Latin + Math rich text (0 Type 3 / 0 tofu), and decoupled cross-reference dictionaries.
-4. **Automated Hard-Gate & Publication Preflight CLI** ([scripts/figure_cli.py](./scripts/figure_cli.py)): Auto-detects local `Figo` (`PaperHarness`) for 22-check geometry/provenance gating + `.drawio` export, with graceful standalone fallback, exact millimeter print scaling, PyMuPDF font/size/raster auditing, 300 DPI contact sheets, and copyright attribution reports.
+- **Review existing work** — read [the reviewer guide](references/reviewer.md). Inspect the rendered figure, caption, surrounding text and cited evidence. Include the rest of the figure set for consistency when the request covers the paper. Give a verdict limited to the artwork and rank concrete changes. Do not redraw, upload or edit manuscript sources solely because a review was requested.
+- **Create or revise** — establish a one-sentence claim and trace it to manuscript text, a derivation or data. Read [visual grammar](references/visual_grammar.md) and [venue presets](references/venue_presets.json). Sketch the smallest representation that expresses the claim, then apply the review below. Preserve the user's existing tools and editable sources where practical.
+- **Check files** — use the CLI below. A machine check covers only the tests it ran. Missing inputs, unreadable labels, fallback exports or unchecked sources stay explicitly unresolved.
 
-Read [references/visual_grammar.md](./references/visual_grammar.md) and [references/venue_presets.json](./references/venue_presets.json) before drafting a new figure.
+## Before drawing or recommending acceptance
 
----
+1. **Trace the claim.** State what the panel supports and what would overstate it. Preserve the platform, conditions, observable, unit, uncertainty and comparator. Separate author synthesis, measured results, simulation, conceptual curves and generated imagery directly beside the relevant panel when mixed. Check plotted data against the actual plotting code or data file if available.
+2. **Make the inference visible.** A diagram of a closed loop must show what returns, to whom, and under which condition. A comparison should hold the frame and scale fixed or explain differences. For a metric define the domain, numerator, denominator, units, exclusions and exceptional cases. Keep only branches that are supported by the paper.
+3. **Choose evidence deliberately.** Prefer original data or a faithful vector explanation when that best answers the question. Use a paper crop only when it adds interpretable evidence at final size. Open the identifier, match title, authors, panel, caption and actual crop. Verify the figure's reuse terms and any separate credit. A repository name, open availability or a logo pack does not establish clearance. Preserve meaningful scales, axes, legends and uncertainty. Record changes. If unresolved, flag, replace with a sourced conceptual explanation, or omit. Never substitute a brand for a scientific operation.
+4. **Bind references late.** Prefer semantic labels in artwork and dynamic references in the manuscript caption. Where numbers are essential, resolve against a matching build, register each occurrence and compare after every recompile. Check subpanels, legend samples, on-page citations and figure credits in both directions.
+5. **Inspect twice.** First inspect the complete figure and its source at high resolution. Then inspect the final embedded page at intended width, including grayscale and any separately editable export used for delivery. Recheck changed panels after fixes. Report actual checks, residual warnings and unavailable views. A visual review cannot be inferred from a command's exit code.
 
-## Dependencies
+## CLI
 
-- **`uv`**: Preferred Python runner (`uv run`) when running outside a Figo `.venv`.
-- **Open-access literature search tools / browser**: Used in Stage 2 to locate CC BY 4.0 / arXiv frontier-paper visuals before cropping.
-- **Figo (`PaperHarness`)** (auto-detected): Checked in order: `--figo-root` → `FIGO_HOME` → `./Figo` → `~/Figo`. When present, enables full 22-check `SCENE_CHECKS`, `provenance_findings`, curated `IconLibrary` (`logos/*`, `tabler/*`, `lucide/*`), and verified `.drawio` export. When absent, `figure_cli.py` notifies the user and falls back cleanly to standalone SVG export.
-- **Complementary boundary**: Route pure statistical data plots (bar/box/scatter/heatmap charts) to dedicated statistical plotting tools (e.g., Matplotlib / `scientific-visualization`).
+Use the installed folder as the base for paths below. Run with Python 3.10+ with PyMuPDF, Pillow and NumPy, or use `uv run scripts/figure_cli.py`. The Figo workspace may provide its own Python. Use `--figo-root` or `FIGO_HOME` for nonstandard locations. Figo supplies geometry and export checks. Standalone fallback delivers SVG only.
 
----
+```sh
+python scripts/figure_cli.py --version
+python scripts/figure_cli.py detect-env --output env.json
+python scripts/figure_cli.py preflight-pdf --pdf figure.pdf --target-width-mm 172 --min-cjk-pt 7 --output print.json
+python scripts/figure_cli.py review-figures --spec review.json --output findings.json
+```
 
-## Quick Start
+Use [review specification and limitations](references/review_spec.md) for manuscript, asset, panel and resolution checks. The review command is offline. Record primary-source verification separately. For a reused asset, record each distinct claim under `claims_by_figure`. Review findings at their reported positions in the rendered output.
 
-Assume `<SKILL_DIR>` points to your installed `my-journal-figure-skill` directory (e.g., `~/.agents/skills/my-journal-figure-skill`):
+For creation, use [the runnable builder](examples/demo_pipeline_figure.py) for the API and [JournalCanvas](scripts/journal_svg_kit.py) for layers, typography, owners and routing. Its demo logos are optional examples. Set the builder's venue and the export width consistently.
 
-1. **Detect environment & Figo engine**:
-   ```bash
-   uv run <SKILL_DIR>/scripts/figure_cli.py detect-env --output env_check.json
-   ```
+```sh
+python scripts/figure_cli.py gate-export --script examples/demo_pipeline_figure.py --func build_demo_zh --fig-id demo-zh --title "Pipeline" --venue aas_double --out-dir out --output out/qa.json
+python scripts/figure_cli.py contact-sheet --inputs out/demo-zh.pdf --dpi 300 --cols 1 --output out/sheet.png
+python scripts/figure_cli.py report --qa-json out/qa.json --manifest crops.json --output out/report.md
+```
 
-2. **Build, gate-check, and export a figure builder script** (see [examples/demo_pipeline_figure.py](./examples/demo_pipeline_figure.py)):
-   ```bash
-   uv run <SKILL_DIR>/scripts/figure_cli.py gate-export \
-     --script <SKILL_DIR>/examples/demo_pipeline_figure.py \
-     --func build_demo_figure \
-     --fig-id demo-pipeline \
-     --title "Embodied Pipeline Overview" \
-     --venue cvpr_double \
-     --out-dir ./fig_out \
-     --output ./fig_out/demo_qa.json
-   ```
-
-3. **Run standalone PyMuPDF preflight & build a 300 DPI visual review contact sheet**:
-   ```bash
-   uv run <SKILL_DIR>/scripts/figure_cli.py preflight-pdf --pdf ./fig_out/demo-pipeline.pdf --target-width-mm 174.0 --output ./fig_out/preflight.json
-   uv run <SKILL_DIR>/scripts/figure_cli.py contact-sheet --inputs ./fig_out/demo-pipeline.pdf --dpi 300 --cols 1 --output ./fig_out/review_sheet.png
-   ```
-
----
-
-## 4-Stage De-AI Scientific Figure Workflow
-
-### Stage 1: Paper Extraction & Organic Layout Plan
-- Extract **only authentic** modules, inputs/outputs, tensor dimensions, equations, and cross-references from the paper's Method/manuscript. Never fabricate mechanisms.
-- Pick a preset from [references/venue_presets.json](./references/venue_presets.json) (`cvpr_double` 174 mm, `ieee_double` 178 mm, `ieee_single` 88 mm, `neurips_full` 139.7 mm, `nature_double` 180 mm, `aas_double` 172 mm, `aas_single` 82 mm, or custom `--width-mm`).
-- Design an **organic visual flow** (top scenario visual strip → transformation → dashed output + compact decision loop + `Algorithm/Model Pool`), avoiding rigid symmetrical PPT grids. Enforce **1–4 short words or symbols per box**.
-
-### Stage 2: Three-Tier Concrete Asset Curation
-Follow [references/visual_grammar.md](./references/visual_grammar.md):
-1. **Open-Access Frontier Paper Visuals** (preferred): Search open-access **CC BY 4.0** journals first, then **arXiv** preprints. Run `figure_cli.py grid-sheet` to inspect 10% normalized coordinates, then run `figure_cli.py crop-assets` to produce clean borderless sub-panels and `paper_crops_manifest.json` (with full citation & license).
-2. **Official Technical Logos & Curated Icons**: For mature models/frameworks (PyTorch, NVIDIA, OpenAI, TensorFlow, Python, etc.), embed crisp vector logos via `zoo_tile()` / `place_icon()`.
-3. **Zero-Text 3D Hardware Renders (Fallback)**: Only when no clean real image exists for a physical system, generate a pure-white studio 3D render with **zero text**, then strip the background cleanly via `figure_cli.py matte-3d`.
-- **Fallback rule**: If a paper site is unreachable or image generation hits rate limits (HTTP 429/503), gracefully degrade down the tier stack (OA crop → official logo → 3D matte / clean vector schematic) and record the fallback transparently.
-
-### Stage 3: Semantic Vector Composition (`journal_svg_kit.py`)
-Write a clean builder function returning a `JournalCanvas` (from [scripts/journal_svg_kit.py](./scripts/journal_svg_kit.py)):
-- Use `zone(..., style="soft"|"dashed"|"pill_header")`, `box(..., tone="emerald"|"lavender"|"sky_strong"|"mint"|"cream"|"coral"|"white")`, `diamond()`, `pill()`, `zoo_tile()`, `vignette()`, `macro_arrow()`, `edge()`, and `footer()`.
-- Pass `owner=<group_id>` on every `vignette()` and `label()` inside a zone so `text_over_image` validates ownership cleanly.
-- Route return feedback loops through dedicated open channels (`0` edge crossings).
-- Never apply `font-weight="bold"` to `SimHei`; keep all CJK text `>= 19.0 px` on a `1300 px` canvas (`>= 7.13 pt` at `172.00 mm`).
-
-### Stage 4: Hard-Gate Export, Two-Round Visual QA & Provenance Report
-1. Run `figure_cli.py gate-export` to produce exact-width `.pdf`, editable `.svg`, editable `.drawio` (when Figo is active), `300 DPI .png`, and `qa.json`.
-2. Confirm **0 Error, 0 Warning, 0 Provenance issues, 0 Tofu, 100% TrueType font embedding, and `max_image_area_share <= 0.35`**.
-3. Run `figure_cli.py contact-sheet` and visually inspect the 300 DPI PNG (**Round 1**). Fix any micro-overlap, clipped crop margin, or cramped spacing, then re-run `gate-export` and verify both the updated contact sheet and compiled paper PDF (**Round 2**).
-4. Generate the final QA & copyright attribution table via `figure_cli.py report` (template: [references/provenance_template.md](./references/provenance_template.md)).
-
----
-
-## Utility Scripts (`scripts/figure_cli.py`)
-
-All subcommands write structured results to `--output` (concise stdout) and exit with code `1` on errors:
-
-| Subcommand | Purpose | Example |
-| :--- | :--- | :--- |
-| `detect-env` | Probe Figo root, Chromium, PyMuPDF, Pillow, presets | `figure_cli.py detect-env --output env.json` |
-| `grid-sheet` | Overlay 10% coordinate grids on raw screenshots | `figure_cli.py grid-sheet --input-dir ./shots --cols 3 --output grid.png` |
-| `crop-assets` | Batch crop OA sub-panels & emit provenance manifest | `figure_cli.py crop-assets --spec crops.json --out-dir ./crops --output manifest.json` |
-| `matte-3d` | Flood-fill & feather white background to RGBA | `figure_cli.py matte-3d --input raw.png --tolerance 24 --output cutout.png` |
-| `gate-export` | Build SVG, run Figo gate (or fallback), scale PDF | `figure_cli.py gate-export --script fig.py --func build --fig-id f1 --title "T" --venue cvpr_double --out-dir ./out --output qa.json` |
-| `preflight-pdf` | PyMuPDF font/size/tofu/width/raster audit | `figure_cli.py preflight-pdf --pdf f1.pdf --target-width-mm 174.0 --output audit.json` |
-| `contact-sheet` | Render PDFs/PNGs to 300 DPI review sheet | `figure_cli.py contact-sheet --inputs f1.pdf f2.pdf --dpi 300 --cols 2 --output sheet.png` |
-| `report` | Generate Markdown QA + OA copyright table | `figure_cli.py report --qa-json qa.json --manifest manifest.json --output report.md` |
-
----
-
-## Rate Limiting & Copyright Compliance
-
-- **Polite OA acquisition**: Use dedicated literature-search tools first; direct HTTP helpers enforce `time.monotonic()` cross-process rate limiting (`<= 1 req/s`), exponential backoff on `5xx`, and raise `RateLimitError` on HTTP `429`.
-- **Image generation pacing**: Limit concurrent 3D renders to 1–2 at a time; degrade gracefully to official logos or vector schematics on `429`/`503`.
-- **License hygiene**: Prioritize **CC BY 4.0**; clearly flag **arXiv** preprints without explicit CC-BY licenses in the generated Markdown provenance table so authors can confirm reuse permissions or swap individual thumbnails in `.drawio`/`.svg` prior to camera-ready submission.
-
----
-
-## Common Mistakes
-
-1. **Applying `font-weight="bold"` to `SimHei`**: Triggers Chromium Skia faux-bold Type 3 fonts (`n/a`), failing publisher preflight. Always use `SimHei` at weight `400` and bold `Times New Roman` for Latin/math.
-2. **Stuffing multi-sentence descriptions into boxes**: Makes figures look AI-generated and unreadable at print column width. Move prose to the LaTeX caption; keep boxes to 1–4 short words + compact symbols.
-3. **Leaving stray axis ticks or foreign letters on cropped paper panels**: Always run `grid-sheet` first and visually inspect the crop contact sheet before embedding.
-4. **Skipping Windows `project_root=None` in Figo `Pack.create()`**: Non-admin Windows raises `WinError 1314` on symlinks; `figure_cli.py gate-export` handles this automatically.
+Use `grid-sheet` to inspect proposed crop bounds, `crop-assets` to crop and retain metadata, and `matte-3d` for illustrative cutouts. See `--help` for options. The contact sheet is resized for comparison. Check final labels in the actual PDF. The [report template](references/provenance_template.md) distinguishes engineering status from evidence review.

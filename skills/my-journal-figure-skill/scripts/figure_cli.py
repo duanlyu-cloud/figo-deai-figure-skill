@@ -18,6 +18,7 @@ Subcommands (all write structured outputs to ``--output`` and keep stdout concis
                     export SVG + draw.io + exact-width lossless PDF + 300 DPI PNG + QA JSON.
   - preflight-pdf : Audit a figure PDF or compiled manuscript PDF via PyMuPDF.
   - contact-sheet : Render PDFs/PNGs into a high-resolution multi-column visual review sheet.
+  - review-figures: Compare figure PDFs, manuscript, SVG placements and evidence records.
   - report        : Generate Markdown QA + OA copyright attribution report from QA & manifest JSON.
 """
 from __future__ import annotations
@@ -47,6 +48,10 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 REFERENCES_DIR = SKILL_ROOT / "references"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+
+from review_figures import (
+    SKILL_VERSION, digest, evidence_gaps, for_figure, targets, title_conflict, run as review_figures,
+)
 
 DEFAULT_FIGO_CANDIDATES = [
     Path.cwd() / "Figo",
@@ -84,7 +89,7 @@ class PoliteHttpClient:
     def get_bytes(self, url: str, *, retries: int = 3, timeout_s: float = 20.0) -> bytes:
         for attempt in range(retries):
             self._wait_slot()
-            req = urllib.request.Request(url, headers={"User-Agent": "my-journal-figure-skill/1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": f"my-journal-figure-skill/{SKILL_VERSION}"})
             try:
                 with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                     return resp.read()
@@ -139,7 +144,7 @@ def figo_python_exe(figo_root: Path) -> Optional[Path]:
 def figo_env_vars(figo_root: Path) -> Dict[str, str]:
     env = os.environ.copy()
     env["FIGO_HOME"] = str(figo_root)
-    env["FIGO_CHECKOUT"] = str(figo_root / "PaperHarness")
+    env["FIGO_CHECKOUT"] = str(figo_root if (figo_root / "figo").is_dir() else figo_root / "PaperHarness")
     env["PLAYWRIGHT_BROWSERS_PATH"] = str(figo_root / ".cache" / "ms-playwright")
     env["UV_CACHE_DIR"] = str(figo_root / ".cache" / "uv")
     env["PYTHONUTF8"] = "1"
@@ -197,7 +202,7 @@ def audit_pdf(
             page_area = float(page.rect.width * page.rect.height)
             for f in page.get_fonts(full=True):
                 all_fonts.add(str(f[3]))
-                if f[1] == "n/a":
+                if f[1] == "n/a" or f[2] == "Type3":
                     unembedded.add(str(f[3]))
             for info in page.get_image_info():
                 total_rasters += 1
@@ -292,6 +297,7 @@ def cmd_detect_env(args: argparse.Namespace) -> int:
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "python_executable": sys.executable,
         "python_version": sys.version.split()[0],
+        "skill_version": SKILL_VERSION,
         "skill_root": str(SKILL_ROOT),
         "figo_root": str(figo_root) if figo_root else None,
         "figo_python": str(figo_py) if figo_py else None,
@@ -361,6 +367,8 @@ def cmd_crop_assets(args: argparse.Namespace) -> int:
 
     for item in spec.get("crops", []):
         dst_name = item["filename"]
+        if Path(dst_name).name != dst_name or dst_name in manifest["items"]:
+            raise ValueError(f"Duplicate or invalid crop filename: {dst_name}")
         src_path = Path(item["source"])
         if not src_path.is_file():
             src_path = source_dir / item["source"]
@@ -370,19 +378,28 @@ def cmd_crop_assets(args: argparse.Namespace) -> int:
         im = Image.open(src_path).convert("RGB")
         w, h = im.size
         fx0, fy0, fx1, fy1 = item["box"]
+        if not (0 <= fx0 < fx1 <= 1 and 0 <= fy0 < fy1 <= 1):
+            raise ValueError(f"Invalid normalized crop box for {dst_name}")
         cropped = im.crop((int(round(w * fx0)), int(round(h * fy0)), int(round(w * fx1)), int(round(h * fy1))))
         dst_path = out_dir / dst_name
+        if dst_path.resolve() == src_path.resolve():
+            raise ValueError("Crop must not replace its source")
         cropped.save(dst_path, optimize=True)
         cw, ch = cropped.size
         manifest["items"][dst_name] = {
             "filename": dst_name,
             "path": str(dst_path.resolve()),
             "source_screenshot": src_path.name,
+            "box": item["box"],
+            "sha256": digest(dst_path),
+            **{k: item[k] for k in ("kind", "claim", "source_url", "source_panel", "source_title",
+                                    "resolved_title", "source_checked", "reuse_checked", "credit",
+                                    "changes", "disclosure", "claim_supported", "claims_by_figure") if k in item},
             "width": cw,
             "height": ch,
             "aspect_ratio": round(cw / max(1, ch), 4),
             "attribution": item.get("attribution", ""),
-            "license": item.get("license", "Open Access"),
+            "license": item.get("license", "unknown"),
             "target_figures": item.get("target_figures", []),
         }
         thumbs.append((f"{dst_name} ({cw}x{ch})", cropped))
@@ -663,10 +680,15 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
         }
         passed = True
 
+    result["skill_version"] = SKILL_VERSION
+    result["review_required"] = True
+    result["technical_status"] = ("NOT_RUN" if result["figo_gate_passed"] is None else
+                                  "REVIEW" if not passed or result.get("drawio_warnings")
+                                  or result.get("figo_counts", {}).get("warning") else "CHECKS_CLEAR")
     out_json = Path(args.output)
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Export ({result['mode']}) finished -> {out_json.resolve()} | pass={passed}")
+    print(f"Export ({result['mode']}) finished -> {out_json.resolve()} | export_ok={passed}")
     return 0 if passed else 1
 
 
@@ -733,32 +755,43 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     qa_rows: List[str] = []
     venue = records[0].get("venue", "custom") if records else "custom"
-    width_mm = records[0].get("target_width_mm", "") if records else ""
+    widths = {r.get("target_width_mm") or r.get("pub_qa", {}).get("w_mm") for r in records}
+    width_mm = next(iter(widths)) if len(widths) == 1 and None not in widths else "see table"
     mode = records[0].get("mode", "figo_hard_gate") if records else "unknown"
 
     for r in records:
         pq = r.get("pub_qa", {})
         cnt = r.get("figo_counts", {})
         gate_str = f"{cnt.get('error', '-')}/{cnt.get('warning', '-')}/{cnt.get('info', '-')}"
-        status = "PASS" if (r.get("figo_gate_passed") and pq.get("pub_qa_pass")) else "REVIEW"
+        clean = (r.get("figo_gate_passed") is True and pq.get("pub_qa_pass") is True
+                 and r.get("provenance_findings") == 0 and not r.get("drawio_warnings")
+                 and cnt.get("warning") == 0 and cnt.get("error") == 0)
+        status = "TECHNICAL ONLY" if clean else "REVIEW"
         qa_rows.append(
             f"| `{r.get('fig_id', '')}` | `{Path(r.get('outputs', {}).get('pdf') or r.get('target_pdf') or '').name}` | "
             f"{gate_str} | {r.get('provenance_findings', '-')} | {pq.get('w_mm', '-')} × {pq.get('h_mm', '-')} | "
             f"{pq.get('min_pt_cjk', '-')} | {pq.get('tofu_chars', '-')} | "
             f"{round(float(pq.get('max_image_area_share', 0.0)) * 100, 2)}% | "
-            f"{r.get('drawio_exported', False)} | **{status}** |"
+            f"{r.get('drawio_exported', False)} ({len(r.get('drawio_warnings') or [])} warnings) | **{status}** |"
         )
 
     prov_rows: List[str] = []
-    if args.manifest and Path(args.manifest).is_file():
+    if args.manifest:
         mdata = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-        for fname, item in (mdata.get("items") or {}).items():
-            lic = str(item.get("license", "Open Access"))
-            action = "Cite in figure caption" if "CC BY" in lic.upper() or "CC0" in lic.upper() else "Verify reuse permission or swap thumbnail before camera-ready"
-            figs = ", ".join(item.get("target_figures", []))
-            prov_rows.append(f"| `{fname}` | {figs} | {item.get('attribution', '')} | {lic} | {action} |")
+        for fname, record in (mdata.get("items") or {}).items():
+            groups = targets(record) if "claims_by_figure" in record else [", ".join(targets(record))]
+            for fig in groups or [""]:
+                item = for_figure(record, fig)
+                lic = str(item.get("license", "unknown"))
+                gaps = evidence_gaps(item)
+                action = "Review: " + ", ".join(gaps) if gaps else "Check final panel credit and claim"
+                if item.get("claim_supported") is False or item.get("source_checked") is False or title_conflict(item):
+                    action = "BLOCK: conflicting source or claim"
+                if item.get("review_note"):
+                    action += " — " + str(item["review_note"]).replace("|", " / ").replace("\n", " ")
+                prov_rows.append(f"| `{fname}` | {fig or 'unverified'} | {item.get('attribution', '')} | {lic} | {action} |")
     if not prov_rows:
-        prov_rows.append("| *(none)* | - | No external open-access crops used | - | - |")
+        prov_rows.append("| *(none)* | - | No evidence entries supplied | unknown | Reconcile actual placements |")
 
     tmpl_path = REFERENCES_DIR / "provenance_template.md"
     tmpl = tmpl_path.read_text(encoding="utf-8") if tmpl_path.is_file() else "{{qa_rows}}\n\n{{provenance_rows}}"
@@ -779,6 +812,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="figure_cli", description="Top-journal De-AI scientific figure CLI toolkit")
+    p.add_argument("--version", action="version", version=f"my-journal-figure-skill v{SKILL_VERSION}")
     sub = p.add_subparsers(dest="command", required=True)
 
     p_env = sub.add_parser("detect-env", help="Detect local Figo engine, Chromium, PyMuPDF, and venue presets")
@@ -834,6 +868,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_cs.add_argument("--output", required=True, help="Output contact sheet PNG path")
     p_cs.set_defaults(func_cb=cmd_contact_sheet)
 
+    p_review = sub.add_parser("review-figures", help="Check manuscript references, panels, resolution and asset evidence")
+    p_review.add_argument("--spec", required=True, help="JSON review specification, paths relative to this file")
+    p_review.add_argument("--output", required=True, help="New JSON file for findings")
+    p_review.set_defaults(func_cb=review_figures)
+
     p_rep = sub.add_parser("report", help="Generate Markdown QA & OA copyright attribution report")
     p_rep.add_argument("--qa-json", required=True, help="Path to gate-export QA JSON")
     p_rep.add_argument("--manifest", default=None, help="Optional paper_crops_manifest.json path")
@@ -847,6 +886,14 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     try:
+        # A report or preview must never replace one of its source documents.
+        out = Path(args.output).resolve()
+        inputs = [getattr(args, key, None) for key in ("input", "pdf", "script", "spec", "qa_json", "manifest")]
+        inputs.extend(getattr(args, "inputs", []))
+        if any(p and (Path(p).resolve() == out or (out.exists() and Path(p).exists() and out.samefile(p))) for p in inputs):
+            raise ValueError("Output must differ from all inputs")
+        if out.suffix.lower() in {".pdf", ".tex", ".py", ".svg", ".drawio"}:
+            raise ValueError("Use a separate report or image path for --output")
         return int(args.func_cb(args))
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)

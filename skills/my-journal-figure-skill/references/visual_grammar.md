@@ -1,38 +1,12 @@
-# Top-Journal "De-AI" Concrete-Visual Grammar
+# Visual grammar for scientific diagrams
 
-This reference distills the visual rules that separate genuine CVPR / NeurIPS / IEEE T-RO / Nature / *Acta Automatica Sinica* figures from generic "AI-generated SaaS dashboard" box diagrams.
+## 1. Composition
 
----
+Start with the relationship the reader must recover. Remove decorative chrome, repeated stage headings, branding unrelated to the method and unnecessary panels. Use short labels as a default. Keep essential qualifiers, units and signal names. Put long derivations and source credits in the caption. Use whitespace or light rules before adding another frame. Choose one dominant reading path, with visible start, end and exception routes.
 
-## 1. The Anti-AI Checklist (Mandatory Bans)
+## 2. Evidence at print scale
 
-Never include any of the following in academic figures:
-- **Zero drop shadows, glows, neon gradients, or 3D bevels** (and avoid SVG `<filter>`, `<pattern>`, or semi-transparent `<linearGradient>` that trigger Chromium rasterization).
-- **Zero thick colored top-bars or left-bars** on cards (instant "AI dashboard" tell).
-- **Zero heavy full-width panel divider bars + vertical accent pills**.
-- **Zero walls of text or numbered bullet lists inside boxes**:
-  - Each module box holds **1 concise title (1–4 words / 2–8 CJK chars)** + at most **1 compact symbol / equation / parameter tag**.
-  - Detailed explanations belong in the LaTeX `\caption` / `\bicaption`, NOT inside diagram boxes!
-- **Zero fabricated modules**: Every block, symbol, tensor dimension, arrow, and equation reference must exist verbatim in the paper's Method/manuscript.
-
----
-
-## 2. Three-Tier Concrete Asset Priority ("现成优先，具象替代模块块")
-
-Do not redraw classic mature models or physical scenes as abstract empty rectangles:
-
-1. **Tier 1 (Preferred) — Real Open-Access Frontier Paper Visuals**:
-   - Real field imagery, real experimental plots, real SLAM/point-cloud maps, real simulation trajectories, or canonical method thumbnails from **CC BY 4.0** journals (*Nature Commun.*, *Sci. Adv.*, *Front. Robot. AI*, *Sensors*, etc.) or **arXiv** preprints.
-   - Always inspect with a 10% normalized coordinate grid (`figure_cli.py grid-sheet`) before cropping (`figure_cli.py crop-assets`) so zero stray tick marks, clipped axes, or foreign panel letters survive.
-   - Always record source attribution & license in `paper_crops_manifest.json` and `provenance.json`.
-2. **Tier 2 — Official Technical Logos & Clean Curated Icons**:
-   - For mature classic models/frameworks (PyTorch, TensorFlow, OpenAI, NVIDIA, Hugging Face, Python, etc.), embed crisp official vector logos from Figo's `IconLibrary` (`logos/*`, CC0-1.0) or clean monochrome icons (`tabler/*`, `lucide/*`, `carbon/*`).
-   - Group related classic tools inside a borderless soft-gray **`Model Zoo` / `Algorithm Pool`** zone (`#F3F4F6`) using `zoo_tile()` (thumbnail or logo on top, 1–2 word label underneath).
-3. **Tier 3 — Zero-Text Isolated 3D Renders (Fallback for Missing Hardware Entities)**:
-   - When a custom physical platform (e.g., crawler, AUV, vessel, manipulator) has no suitable clean open-access image, generate a pure-white studio 3D render with **zero text**, then strip the white background cleanly via `figure_cli.py matte-3d` to RGBA PNG.
-   - Keep every single raster asset area `<= 35%` of total canvas area so text, boxes, formulas, and arrows remain 100% crisp vector.
-
----
+Select the least ambiguous representation. A diagram can explain a coupling more clearly than a photograph. Use measurements for magnitude, mechanisms for causality and images for visible phenomena. Group assets by evidence type. Keep a scale bar and source whenever scale matters. A label over a generated render must not suggest an observed device or a measured segmentation. Do not place two unrelated studies on a shared axis. Verify every borrowed panel using [the reviewer guide](reviewer.md).
 
 ## 3. Reference Color Palette & Surface Hierarchy
 
@@ -56,8 +30,8 @@ Pure crisp `#FFFFFF` canvas with high-contrast dark ink (`#111827`) and flat, lo
 
 ## 4. Layout & Flow Grammar
 
-- **Prefer organic visual flow over rigid symmetrical PPT grids**: e.g., Top scenario visual strip (`Entity + Input Views` $\rightarrow$ `macro_arrow` $\rightarrow$ `Visual Transform` $\rightarrow$ `macro_arrow` $\rightarrow$ `Dashed Output Container`) feeding downward into a compact bottom closed loop (`Core Hub` + `Decision Diamond` + `Algorithm Pool` + `Executor` + `Output`).
-- **Planar routing (0 edge crossings)**: Stagger secondary boxes horizontally when a feedback loop returns upward so return lines travel through dedicated open channels with zero crossings against downward edges.
+- Use aligned grids for controlled comparisons. For loops, route return edges through open channels and mark junctions. Avoid line crossings where possible. Directly name flows and distinguish them in grayscale using dash patterns, arrowheads or text. Each visual encoding needs one consistent meaning.
+- Choose palettes and stroke widths at intended print scale. The tokens above are examples. Test that status changes remain visible without hue.
 - **Strict 6-layer SVG stacking order** (back to front):
   1. `layer-bg` (page hairlines, standalone backdrops, footer rules)
   2. `layer-groups` (zones, containers, backdrop terrain PNGs)
@@ -68,19 +42,9 @@ Pure crisp `#FFFFFF` canvas with high-contrast dark ink (`#111827`) and flat, lo
 
 ---
 
-## 5. Typography & Chromium TrueType PDF Rules (Critical)
+## 5. Typography and export
 
-1. **NEVER apply `font-weight="bold"` to `SimHei`**: Chromium Skia synthesizes faux-bold as unembedded **Type 3** (`n/a`) fonts, breaking journal submission preflight! Use `'PH Termes', 'SimHei', sans-serif` at `font-weight="400"` for bold-appearance Chinese headings.
-2. **Rich inline math without `xelatex` fragility**: Use TrueType `Times New Roman` `<tspan>` styling (`{b:T}`, `{i:q}`, `{bi:T}`, `_{i:b}`, `^{i:n}`) and vector fraction bars — zero Type 3 fonts, zero tofu, 100% editable in `.drawio`.
-3. **Never place CJK inside `_{...}` or `^{...}`** (0.72× scaling drops CJK below the 7 pt legibility floor).
-4. **Legibility floor at print scale**:
-   - On a `1300 px` canvas scaled to `172.00 mm` (`487.56 pt`), `1 px = 0.375 pt`, so **all CJK text must be `>= 19.0 px` (`>= 7.13 pt`)**.
-   - On a `1300 px` canvas scaled to `178.00 mm` (IEEE double-col), `1 px = 0.388 pt`, so English labels `>= 17.5 px` (`>= 6.79 pt`).
-
----
-
-## 6. Two-Round Visual QA Protocol
-
-Never ship a figure after a single render:
-- **Round 1 (Automated Gate + First Visual Read)**: Run `figure_cli.py gate-export` + `contact-sheet`, verify `0 Error / 0 Warning / 0 Provenance / 0 Tofu / minCJK >= 7.0 pt / maxImg <= 35%`, then inspect the 300 DPI PNG at high resolution for arrow crossings, tight label clearance, clipped crop margins, or imbalanced whitespace.
-- **Round 2 (Polish + Print-Context Verification)**: Fix every visual defect, re-run the hard gate, verify in the compiled paper PDF (at actual 1:1 print column width), and confirm legibility when zoomed out to full-page reading scale.
+- Calculate physical size as font_px × printed_width_mm × 72 / (canvas_width_px × 25.4). At 172 mm on a 1300 px canvas, 19 px is about 7.13 pt. Use the actual placement and current venue template. Presets are starting values.
+- In the Chromium workflow avoid synthetic bold for SimHei. Use weight 400 for that face. Use a real Latin bold face for math and test small indices. In JournalCanvas use rich-text spans such as `{bi:T}_{i:b}^{i:n}`. Avoid full CJK words in scaled subscripts.
+- In Figo supply the group owner for labels and vignettes. On Windows use `project_root=None` in Pack.create where symlink privileges are unavailable. The CLI handles this.
+- Test PDF fonts, visual glyphs, contrast and content at final width. A large raster share can be appropriate for field imagery. A tiny raster can still hide illegible labels. Evaluate effective PPI and actual text size independently. Compare exports where an editable file is required.

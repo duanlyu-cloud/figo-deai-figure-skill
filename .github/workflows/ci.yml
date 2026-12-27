@@ -25,8 +25,12 @@ jobs:
         run: |
           python -m py_compile \
             skills/my-journal-figure-skill/scripts/journal_svg_kit.py \
+            skills/my-journal-figure-skill/scripts/review_figures.py \
             skills/my-journal-figure-skill/scripts/figure_cli.py \
             skills/my-journal-figure-skill/examples/demo_pipeline_figure.py
+
+      - name: Run offline figure review tests
+        run: python -m unittest discover -s tests -v
 
       - name: Validate venue_presets.json and CLI smoke run
         run: |

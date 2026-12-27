@@ -1,16 +1,14 @@
 # Figo De-AI Scientific Figure Skill (`figo-deai-figure-skill`)
 
+**[Download v1.1](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/tag/v1.1)** · [Changes since v1.0.0](CHANGELOG.md) · [Review guide](skills/my-journal-figure-skill/references/reviewer.md) · [Review specification](skills/my-journal-figure-skill/references/review_spec.md)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Built on Figo](https://img.shields.io/badge/Built%20on-Figo%20(PaperHarness)-10b981)](https://github.com/jzx05/PaperHarness)
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skill-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex-6366f1)](#installation)
 
 **[English](./README.md) | [简体中文](./README.zh-CN.md)**
 
-A **top-journal "De-AI" scientific figure agent skill** built on top of **[Figo (`PaperHarness`)](https://github.com/jzx05/PaperHarness)** — tailored specifically for **scientific flowcharts, architecture diagrams, system pipelines, closed-loop frameworks, and mechanism schematics** targeting top English & Chinese venues (**CVPR, NeurIPS, ICRA, IEEE Transactions, Nature, *Acta Automatica Sinica***).
-
-> **Why this skill?**
-> Off-the-shelf AI diagram generators often produce "SaaS dashboard" clutter: thick colored sidebars, drop shadows, repetitive empty boxes stuffed with prose paragraphs, hallucinated modules, crossed arrows, and unembedded/tofu fonts.
-> **`figo-deai-figure-skill`** turns AI-assisted figure creation into a **concrete, scientific, top-journal workflow**: minimal words per box, real open-access frontier-paper visuals & official tech logos first, strict 6-layer editable vector SVG/draw.io/PDF outputs, and automated 22-check Figo + PyMuPDF publication preflight QA.
+Design and review scientific figures for Chinese and English manuscripts. Build an editable diagram or check an existing one against the submitted PDF. Version 1.1 checks panel labels, equation references, effective image resolution, crop loss, evidence records and selected draw.io differences. It keeps technical findings separate from a reviewer's interpretation of data and reuse terms.
 
 ![Top-Journal De-AI Showcase](./docs/showcase_preview.png)
 
@@ -22,9 +20,9 @@ A **top-journal "De-AI" scientific figure agent skill** built on top of **[Figo 
 | :--- | :--- |
 | Thick colored top/left bars, shadows, neon gradients | Pure `#FFFFFF` canvas, crisp `2.0 px` `#111827` borders, clean low-saturation flat fills |
 | Multi-sentence prose & bullet lists stuffed inside boxes | **1–4 concise terms or compact math symbols per box** (explanations belong in the LaTeX caption) |
-| Abstract empty rectangles for mature models/scenes | **3-tier concrete visuals**: (1) CC BY 4.0 / arXiv real plots & imagery → (2) Official SVG logos (`PyTorch`, `NVIDIA`, `Python`, etc.) in a `Model/Algorithm Pool` → (3) Zero-text alpha-matted 3D renders |
-| Static uneditable PNGs or broken CJK Type 3 fonts | Editable **`.svg`** + **`.drawio`** + exact print-width lossless **`.pdf`** (`174 mm` / `178 mm` / `172 mm` / `139.7 mm` / `180 mm`) with **100% TrueType embedding & 0 tofu** |
-| Single-shot generation with hidden overlaps | **Figo 22-check Hard Gate** (`0 Error / 0 Warning / 0 Provenance`) + **PyMuPDF preflight** + mandatory **2-round 300 DPI visual review** |
+| Unclear scientific support | Match each visual to a claim and distinguish measurements, simulations, generated imagery and schematics |
+| Unreadable text or faulty exports | Check font embedding, missing glyphs and print size in the final PDF and compare the editable export |
+| Overlaps and missing links | Use Figo geometry checks when available and inspect the standalone art and compiled page |
 
 *(Scope note: Focused on flowcharts, architectures, pipelines, closed-loop control, and mechanism schematics. For pure statistical charts like bar/box/violin plots, pair with Matplotlib/Seaborn or a statistical visualization skill.)*
 
@@ -42,11 +40,14 @@ figo-deai-figure-skill/
 │   └── showcase_preview.png           # 300 DPI bilingual showcase (CVPR 174 mm + Chinese 172 mm)
 └── skills/
     └── my-journal-figure-skill/       # Standard Agent Skill directory
-        ├── SKILL.md                   # 4-stage workflow, hard rules, CLI manual & pitfalls
+        ├── SKILL.md                   # Design, revision, review and preflight workflows
         ├── scripts/
-        │   ├── figure_cli.py          # 8-subcommand CLI (env, grid, crop, matte, gate-export, preflight, contact-sheet, report)
+        │   ├── review_figures.py      # Paper, equation, panel, image and editable export checks
+        │   ├── figure_cli.py          # 9-subcommand CLI (review-figures, env, grid, crop, matte, gate-export, preflight, contact-sheet, report)
         │   └── journal_svg_kit.py     # Portable 6-layer SVG engine (Figo + standalone fallback)
         ├── references/
+        │   ├── reviewer.md            # Scientific review guide in Chinese
+        │   ├── review_spec.md         # Offline spec and limitations
         │   ├── visual_grammar.md      # CVPR / IEEE / Nature De-AI visual rules
         │   ├── venue_presets.json     # Print-width & typography presets (CVPR, IEEE, NeurIPS, Nature, AAS)
         │   └── provenance_template.md # Open-access copyright attribution & QA report template
@@ -58,11 +59,15 @@ figo-deai-figure-skill/
 
 ## Installation
 
+Extract the [v1.1 skill ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1.zip) into your agent's skills directory so that `my-journal-figure-skill/SKILL.md` is directly beneath it. Alternatively, use the repository installers below. Save local edits first because the installers replace the target directory. The CLI examples below run from a repository checkout. For the ZIP, run from the extracted skill folder and drop the `skills/my-journal-figure-skill/` prefix.
+
+Use `uv run` for inline dependencies, or Python 3.10+ with PyMuPDF, Pillow and NumPy. Check the installed version with `python scripts/figure_cli.py --version` inside the skill folder.
+
 ### 1. Install the Agent Skill
 
 **Windows (PowerShell):**
 ```powershell
-git clone git@github.com:duanlyu-cloud/figo-deai-figure-skill.git
+git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
 cd figo-deai-figure-skill
 .\install.ps1
 ```
@@ -70,7 +75,7 @@ cd figo-deai-figure-skill
 
 **macOS / Linux:**
 ```bash
-git clone git@github.com:duanlyu-cloud/figo-deai-figure-skill.git
+git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
 cd figo-deai-figure-skill
 bash install.sh
 ```
@@ -79,15 +84,25 @@ bash install.sh
 
 For the full **22-check geometry/overlap Hard Gate**, curated official tech logo library (`logos/*`, `tabler/*`), and automatic **`.drawio` + Chromium TrueType PDF** export:
 1. Clone and set up [Figo (`jzx05/PaperHarness`)](https://github.com/jzx05/PaperHarness) in `./Figo`, `~/Figo`, or point `FIGO_HOME` to your Figo directory.
-2. `figure_cli.py` automatically detects Figo (`--figo-root` → `FIGO_HOME` → `./Figo` → `~/Figo`) and delegates into its isolated `.venv`! Without Figo, `figure_cli.py` gracefully falls back to standalone SVG generation + PyMuPDF preflight.
+2. Use `detect-env` to check the active engine. Without Figo, `gate-export` produces standalone SVG only. Preflight and review can still run on existing PDFs.
 
 ---
 
 ## Quick Start
 
+### Review existing figures
+
+Follow the [specification](skills/my-journal-figure-skill/references/review_spec.md) to map the submitted PDF, artwork, captions and equation anchors in `review.json`. Use `claims_by_figure` for an image that serves different purposes. This command runs offline. Verify original sources and reuse terms separately.
+
+```bash
+uv run skills/my-journal-figure-skill/scripts/figure_cli.py review-figures --spec review.json --output findings.json
+```
+
+Use a fresh output path. With a completed report, exit code 1 signals blocking issues, 2 indicates open questions and 0 means the implemented checks found no issue. An error can also return 1 without a report. Run the local regression suite with `python -m unittest discover -s tests -v` after installing PyMuPDF, Pillow and NumPy.
+
 ### Via Natural Language in Your Coding Agent
 Once installed, simply prompt your agent (Antigravity, Claude Code, Codex, etc.):
-> *"Use `my-journal-figure-skill` with the `cvpr_double` (or `ieee_double` / `aas_double`) preset to redesign Figure 2 from my Method section. Replace verbose text blocks with real open-access visuals and official logos, keep boxes concise, and deliver editable `.svg`, `.drawio`, and an exact-width `.pdf` passing all QA checks."*
+> *"Use `my-journal-figure-skill` with the `cvpr_double` (or `ieee_double` / `aas_double`) preset to redesign Figure 2 from my Method section. Check the evidence and credits for each panel, keep boxes concise, and deliver editable `.svg`, `.drawio`, and an exact-width `.pdf` passing all QA checks."*
 
 ### Via CLI (`uv run` or Figo `.venv`)
 
@@ -122,6 +137,8 @@ uv run skills/my-journal-figure-skill/scripts/figure_cli.py report --qa-json ./f
 
 ## Supported Venue Presets (`venue_presets.json`)
 
+These are configurable starting values. Check the target publication's template and the width actually used in the final document.
+
 | Preset ID | Target Venue | Print Width | Typography Stack |
 | :--- | :--- | :---: | :--- |
 | `cvpr_double` | CVPR / ICCV / ECCV | `174.0 mm` | Bold Serif (`TeX Gyre Termes` / `Times New Roman`) |
@@ -135,5 +152,5 @@ uv run skills/my-journal-figure-skill/scripts/figure_cli.py report --qa-json ./f
 ## Acknowledgements & License
 
 - Built on top of **[Figo (`jzx05/PaperHarness`)](https://github.com/jzx05/PaperHarness)**, licensed under the **Apache License 2.0**. Huge thanks to the Figo contributors for the deterministic SVG rendering, 22-check geometry gate, curated icon/logo library, and `.drawio` export infrastructure.
-- Official brand/tech logos shown in the showcase (`PyTorch`, `NVIDIA`, `Python`) come from Figo's curated icon pack (`CC0-1.0`).
+- The demo uses example logos from Figo. Check the terms for each asset and its intended use separately.
 - This repository itself is released under the **[MIT License](./LICENSE)**.

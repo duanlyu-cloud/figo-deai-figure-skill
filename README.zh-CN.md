@@ -1,14 +1,14 @@
 # Figo 去 AI 味顶刊科研绘图 Skill (`figo-deai-figure-skill`)
 
+**[下载 v1.1](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/tag/v1.1)** · [相对 v1.0.0 的改进](CHANGELOG.md) · [逐图审稿指南](skills/my-journal-figure-skill/references/reviewer.md) · [检查配置说明](skills/my-journal-figure-skill/references/review_spec.md)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Built on Figo](https://img.shields.io/badge/Built%20on-Figo%20(PaperHarness)-10b981)](https://github.com/jzx05/PaperHarness)
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skill-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex-6366f1)](#安装指南)
 
 **[English](./README.md) | [简体中文](./README.zh-CN.md)**
 
-一个基于开源科研绘图框架 **[Figo (`PaperHarness`)](https://github.com/jzx05/PaperHarness)** 封装的 **Agent Skill**，专门面向 **科研流程图、结构图、系统架构图、闭环控制框图与机理示意图** 绘制。
-
-针对现有 AI 科研绘图普遍存在的“**AI 仪表盘味重、满屏空心模块块、框内堆砌长句、乱造机制、中文字体变 Type 3 乱码**”等痛点，本 Skill 沉淀了一套可直接复用的 **“去 AI 味、强具象、面向中英文顶刊”** 工程工作流（适配 **CVPR / NeurIPS / ICRA / IEEE Transactions / Nature / 《自动化学报》** 等）。
+面向中英文论文的科研绘图与审稿技能。可绘制可编辑的流程图、架构图、控制闭环和机理图，也能将已有图件与编译稿逐项比对。v1.1 新增子图标记、公式引用、有效分辨率、裁切、素材用途和部分 draw.io 差异检查。科学论断和复用依据需由审稿人核实。
 
 ![顶刊去 AI 味科研绘图示例](./docs/showcase_preview.png)
 
@@ -20,9 +20,9 @@
 | :--- | :--- |
 | 厚彩色顶条/侧边条、阴影、发光渐变、花哨装饰图标 | 纯白 `#FFFFFF` 画布、高对比 `#111827` `2.0 px` 清晰边框、低饱和平面语义色块 |
 | 框内塞满大段说明文字与 `(1)(2)(3)` 长句列表 | **每框严控 1–4 个极简短词或核心数学符号**（详细阐释回归 LaTeX 图注） |
-| 成熟经典算法或真实场景全靠抽象空心矩形硬画 | **三层具象素材优先**：① 开放获取前沿论文实测/仿真图（CC BY 4.0 / arXiv）→ ② 官方矢量技术 Logo（PyTorch、NVIDIA、Python 等）构建 `Algorithm/Model Pool` → ③ 缺失实体硬件再用零文字白底 3D 渲染 + 自动 Alpha 抠图 |
-| 静态不可编辑 PNG、中文伪粗体触发 Type 3 缺字/乱码 | 同时交付可编辑 **`.svg`** + **`.drawio`** + 精确期刊栏宽无损矢量 **`.pdf`**（`174 mm` / `178 mm` / `172 mm` / `180 mm`），**100% TrueType 嵌入、0 乱码** |
-| 一次生成即交差，隐蔽文字重叠与连线交叉 | **Figo 22 项几何/重叠/溯源硬门控**（0 Error / 0 Warning）+ **PyMuPDF 出版预检** + 强制**至少两轮 300 DPI 目检闭环** |
+| 素材与论断脱节 | 对照正文、原始图注与数据，区分实测、仿真、生成图与作者示意，按印刷尺寸取舍 |
+| 字号偏小或导出失真 | 核对 PDF 里的字体嵌入、缺字、印刷尺寸及可编辑版的对应效果 |
+| 文字重叠或连线遗漏 | 有 Figo 时运行几何检查，再分别查看独立图件与排版后的整页 |
 
 > **适用边界**：专注**流程图、结构图、架构图、系统闭环图与多面板总览图**；纯统计数据图（柱状图、箱线图、散点分布等）建议搭配 Matplotlib/Seaborn 或统计绘图 Skill 使用。
 
@@ -40,11 +40,14 @@ figo-deai-figure-skill/
 │   └── showcase_preview.png           # 300 DPI 中英文顶刊示例图（CVPR 174 mm + 中文 172 mm）
 └── skills/
     └── my-journal-figure-skill/       # 标准 Agent Skill 目录（开箱即用）
-        ├── SKILL.md                   # 4 阶段顶刊去 AI 绘图工作流、硬约束与避坑指南
+        ├── SKILL.md                   # 设计、修改、审稿、检查入口
         ├── scripts/
-        │   ├── figure_cli.py          # 8 子命令 CLI（环境探测、网格裁图、3D 抠图、门控导出、PDF 预检、拼图、版权报告）
+        │   ├── review_figures.py      # 稿件、公式、子图、素材、裁切、可编辑版检查
+        │   ├── figure_cli.py          # 9 子命令 CLI（图文审查、环境探测、网格裁图、3D 抠图、门控导出、PDF 预检、拼图、版权报告）
         │   └── journal_svg_kit.py     # 可移植 6 层顶刊 SVG 构图套件（兼容 Figo / 独立降级双模式）
         ├── references/
+        │   ├── reviewer.md            # 中文审稿指南
+        │   ├── review_spec.md         # 审查清单结构和检测范围
         │   ├── visual_grammar.md      # CVPR / IEEE / Nature / 中文期刊视觉语法与禁令清单
         │   ├── venue_presets.json     # 7 套中英文顶刊/顶会版芯栏宽与字体预设
         │   └── provenance_template.md # 开放获取论文素材版权溯源与 QA 报告模板
@@ -56,11 +59,15 @@ figo-deai-figure-skill/
 
 ## 安装指南
 
+将 [v1.1 技能压缩包](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1.zip) 解压到技能根目录，确认其下直接包含 `my-journal-figure-skill/SKILL.md`。也可以使用下面的仓库安装脚本。安装脚本会替换同名目录，请先保留自己的修改。下文命令从仓库根目录运行。使用压缩包时进入解压后的技能文件夹，并去掉命令中的 `skills/my-journal-figure-skill/` 前缀。
+
+可以用 `uv run` 自动准备脚本依赖，也可使用 Python 3.10+ 并安装 PyMuPDF、Pillow 和 NumPy。在技能目录下执行 `python scripts/figure_cli.py --version` 可确认版本。
+
 ### 1. 安装 Skill 到本地 Agent
 
 **Windows（PowerShell）：**
 ```powershell
-git clone git@github.com:duanlyu-cloud/figo-deai-figure-skill.git
+git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
 cd figo-deai-figure-skill
 .\install.ps1
 ```
@@ -68,7 +75,7 @@ cd figo-deai-figure-skill
 
 **macOS / Linux：**
 ```bash
-git clone git@github.com:duanlyu-cloud/figo-deai-figure-skill.git
+git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
 cd figo-deai-figure-skill
 bash install.sh
 ```
@@ -77,15 +84,25 @@ bash install.sh
 
 如需启用完整的 **22 项几何重叠硬门控**、内置官方矢量技术 Logo 库（`logos/*`, `tabler/*`）以及自动 **`.drawio` + TrueType PDF** 导出：
 1. 按上游仓库说明在 `./Figo`、`~/Figo` 或任意自定义目录安装 [Figo (`jzx05/PaperHarness`)](https://github.com/jzx05/PaperHarness)（可通过环境变量 `FIGO_HOME` 指定路径）。
-2. `figure_cli.py` 会按 `--figo-root` → `FIGO_HOME` → `./Figo` → `~/Figo` 自动探测并切换至 Figo 隔离 `.venv` 执行；若当前机器未安装 Figo，将自动友好提示并优雅降级为独立 SVG 导出 + PyMuPDF 预检。
+2. 用 `detect-env` 核实当前引擎。缺少 Figo 时，`gate-export` 仅输出独立 SVG。现有 PDF 的预检和审稿可单独运行。
 
 ---
 
 ## 快速上手
 
+### 复核已有论文配图
+
+把本次编译稿、单图 PDF、图注及公式定位词按 [示例](skills/my-journal-figure-skill/references/review_spec.md) 填入 `review.json`。同一素材用于不同论点时，按图号填写 `claims_by_figure`。审查命令离线运行，原文与复用条款由审稿人核查。
+
+```bash
+uv run skills/my-journal-figure-skill/scripts/figure_cli.py review-figures --spec review.json --output findings.json
+```
+
+每次指定新的输出文件。生成报告后，退出码 1 表示发现必须修正的问题，2 表示有待复核项，0 表示已运行的检查未发现问题。如无报告且退出码为 1，请查看运行错误。运行 `python -m unittest discover -s tests -v` 可复核本地回归用例，需安装 PyMuPDF、Pillow 和 NumPy。
+
 ### 方式一：在 AI Agent 对话中直接调用
 安装后，在任意论文项目中直接向你的 Agent 提出需求即可触发：
-> “请使用 `my-journal-figure-skill`，按 `cvpr_double`（或 `ieee_double` / `aas_double`）预设，基于这篇论文的 Method 帮我重绘架构图：去除 AI 仪表盘感与大段框内文字，成熟模块优先采用前沿开放获取实测图与官方 Logo，输出可编辑 `.svg`、`.drawio` 与精确栏宽矢量 `.pdf`。”
+> “请使用 `my-journal-figure-skill`，按 `cvpr_double`（或 `ieee_double` / `aas_double`）预设，基于这篇论文的 Method 帮我重绘架构图：去除 AI 仪表盘感与大段框内文字，核实各面板出处并标明实测与示意的区别，输出可编辑 `.svg`、`.drawio` 与精确栏宽矢量 `.pdf`。”
 
 ### 方式二：命令行 CLI 直接调用
 
@@ -120,6 +137,8 @@ uv run skills/my-journal-figure-skill/scripts/figure_cli.py report --qa-json ./f
 
 ## 内置期刊/顶会版芯预设 (`venue_presets.json`)
 
+下表为可调整的初始值。投稿前请核对目标期刊模板与最终稿件的实际排版宽度。
+
 | 预设 ID | 适用期刊 / 顶会 | 版芯宽度 | 字体与防乱码规则 |
 | :--- | :--- | :---: | :--- |
 | `cvpr_double` | CVPR / ICCV / ECCV | `174.0 mm` | 英文粗体 Serif (`TeX Gyre Termes` / `Times New Roman`) |
@@ -133,5 +152,5 @@ uv run skills/my-journal-figure-skill/scripts/figure_cli.py report --qa-json ./f
 ## 致谢与开源协议
 
 - 本项目基于 **[Figo (`jzx05/PaperHarness`)](https://github.com/jzx05/PaperHarness)**（`Apache-2.0` 协议）构建，衷心感谢 Figo 社区提供的确定性 SVG 渲染、22 项几何门控、官方图标库与 `.drawio` 导出底座。
-- 示例图中展示的技术 Logo（`PyTorch`、`NVIDIA`、`Python`）来自 Figo 内置图标库（`CC0-1.0`）。
+- 示例图中的标志来自 Figo 图标库，使用时请逐项核对适用条款与用途。
 - 本仓库代码与文档采用 **[MIT License](./LICENSE)** 开源。
