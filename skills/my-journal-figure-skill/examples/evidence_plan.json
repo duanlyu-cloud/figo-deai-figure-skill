@@ -1,0 +1,50 @@
+{
+  "profile": "evidence",
+  "focus": "One unmodified photograph, with matching vector keypoints on the right.",
+  "claim": "The locations of the strongest Harris responses can be inspected on the original frame.",
+  "reading_order": "Source photograph, response definition, ranked peaks and matching positions.",
+  "panels": [
+    {
+      "id": "a",
+      "role": "object",
+      "visible": "The operator, tripod and optical device remain recognizable.",
+      "claim": "This is the input to the detector.",
+      "features": "Camera body, optics and tripod",
+      "view": "Uncropped original frame",
+      "interfaces": "Lens and support head",
+      "assets": [
+        {
+          "kind": "photo",
+          "source": "Lav Varshney, scikit-image data.camera, data/camera.png",
+          "terms": "CC0 1.0",
+          "rights_checked": true,
+          "verified": true,
+          "object_id": "camera",
+          "variant": "data.camera",
+          "view": "Full 512 by 512 frame",
+          "anchor": "Operator, lens and tripod"
+        }
+      ]
+    },
+    {
+      "id": "bc",
+      "role": "method",
+      "method": "Harris corner detector",
+      "input": "Original 512 by 512 grayscale photograph",
+      "output": "Score ranks and peak locations",
+      "visible": "Top 24 selected peaks share the full frame with the input.",
+      "claim": "Ranked local gradient responses, without semantic ground truth.",
+      "assets": [
+        {
+          "kind": "computed",
+          "method": "Harris response and local peak selection",
+          "code": "algorithm_cases.py#harris",
+          "inputs": "data/camera.png",
+          "parameters": "5 by 5 window, coefficient 0.04, 13 by 13 peak window, 1% cutoff",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    }
+  ]
+}

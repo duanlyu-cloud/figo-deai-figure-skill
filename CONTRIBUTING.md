@@ -16,6 +16,7 @@ Contributions that improve top-journal visual quality, add verified venue preset
 1. Fork the repository and create a topic branch (`feat/...` or `fix/...`).
 2. Run syntax & preset checks locally:
    ```bash
+   python -m unittest discover -s tests -v
    python -m py_compile skills/my-journal-figure-skill/scripts/*.py skills/my-journal-figure-skill/examples/*.py
    python -c "import json; json.load(open('skills/my-journal-figure-skill/references/venue_presets.json', encoding='utf-8'))"
    ```

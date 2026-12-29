@@ -1,159 +1,78 @@
-# Figo De-AI Scientific Figure Skill (`figo-deai-figure-skill`)
+# Figo scientific figure skill · v1.2
 
-**[Download v1.1](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/tag/v1.1)** · [Changes since v1.0.0](CHANGELOG.md) · [Review guide](skills/my-journal-figure-skill/references/reviewer.md) · [Review specification](skills/my-journal-figure-skill/references/review_spec.md)
+[简体中文](README.zh-CN.md) · [GitHub release](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/tag/v1.2) · [Installable ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.2/my-journal-figure-skill-v1.2.zip) · [Editable examples](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.2/figure-examples-v1.2.zip) · [Changelog](CHANGELOG.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![License MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Built on Figo](https://img.shields.io/badge/Built%20on-Figo%20(PaperHarness)-10b981)](https://github.com/jzx05/PaperHarness)
-[![Agent Skills](https://img.shields.io/badge/Agent%20Skill-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex-6366f1)](#installation)
 
-**[English](./README.md) | [简体中文](./README.zh-CN.md)**
+**Show the transformation before naming the method.** Design, revise and review Chinese or English figures for scientific manuscripts. Use this skill for method diagrams, architecture, control, physical mechanisms and multi-panel reviews. Pair it with a plotting library for statistical charts.
 
-Design and review scientific figures for Chinese and English manuscripts. Build an editable diagram or check an existing one against the submitted PDF. Version 1.1 checks panel labels, equation references, effective image resolution, crop loss, evidence records and selected draw.io differences. It keeps technical findings separate from a reviewer's interpretation of data and reuse terms.
+![A* on a synthetic cost field, showing the expanded sets and routes before and after a new exclusion](docs/method-scene.png)
 
-**Physical subjects.** Prefer author photos, real observations or validated CAD. When needed, use a verified panel from a classic paper or a leading journal. If only an illustration is missing, an image model can produce a labeled, structurally checked object when permitted. Use code for precise layout, data, formulas and overlays. See the [asset selection guide](skills/my-journal-figure-skill/references/physical_elements.md).
+The same synthetic field, coordinates and endpoints serve both A* runs. The figure exposes expanded cells, the blocked region, actual routes and accumulated costs. The [numerical examples](skills/my-journal-figure-skill/examples/algorithm_cases.py) generate the underlying records offline.
 
-![Top-Journal De-AI Showcase](./docs/showcase_preview.png)
+## What changes in v1.2
 
----
+| Task | Workflow |
+|---|---|
+| Study a strong reference | [Read each reference](skills/my-journal-figure-skill/references/reference_styles.md) for the focal subject, viewpoint, inputs, transformations and returns. Transfer only relationships justified in the new paper. |
+| Show a physical subject | [Source and verify](skills/my-journal-figure-skill/references/physical_elements.md) a real view, measurement, CAD model, authorized paper panel or public photograph. When a conceptual view is missing, an agent can use an available image tool for an individual object, check its interfaces and disclose the illustration. |
+| Explain a method | Prefer real observations and executed outputs. Consider a verified paper panel or accurate adaptation, a recognizable structure or the defining equation. A genuine mark may identify the platform. See the [algorithm atlas](skills/my-journal-figure-skill/references/algorithm_atlas.md). |
+| Reduce visual clutter | [Four profiles](skills/my-journal-figure-skill/references/visual_review.md) flag prose density, long lines, repeated text boxes and possible strokes across labels. Compare drafts at equal print width for shrinking type, loss of imagery and new prose. |
+| Review the paper | Retain [v1.1 manuscript checks](skills/my-journal-figure-skill/references/review_spec.md) for panels, equation references, asset claims, effective PPI, crop loss and selected draw.io differences. Verify scientific meaning and credit separately with the [reviewer guide](skills/my-journal-figure-skill/references/reviewer.md). |
 
-## Core Design Philosophy ("De-AI" for Top Venues)
+## More reproducible examples
 
-| Generic AI Diagram Cliché | This Skill's Top-Journal Standard |
-| :--- | :--- |
-| Thick colored top/left bars, shadows, neon gradients | Pure `#FFFFFF` canvas, crisp `2.0 px` `#111827` borders, clean low-saturation flat fills |
-| Multi-sentence prose & bullet lists stuffed inside boxes | **1–4 concise terms or compact math symbols per box** (explanations belong in the LaTeX caption) |
-| Unclear scientific support | Match each visual to a claim and distinguish measurements, simulations, generated imagery and schematics |
-| Unreadable text or faulty exports | Check font embedding, missing glyphs and print size in the final PDF and compare the editable export |
-| Overlaps and missing links | Use Figo geometry checks when available and inspect the standalone art and compiled page |
+**Feedback and optimization.** The selected prediction, simulated response and residual update are computed together.
 
-*(Scope note: Focused on flowcharts, architectures, pipelines, closed-loop control, and mechanism schematics. For pure statistical charts like bar/box/violin plots, pair with Matplotlib/Seaborn or a statistical visualization skill.)*
+![A scalar receding horizon control example with candidate trajectories and a disturbance estimate](docs/method-control.png)
 
----
+**Photo and observable result.** The same [CC0 photograph by Lav Varshney](skills/my-journal-figure-skill/examples/data/NOTICE.md) appears twice. A Harris detector supplies the ranked peaks and their locations on the right.
 
-## Repository Structure
+![Source photograph, Harris response, rank curve and 24 detected peaks](docs/method-evidence.png)
 
-```text
-figo-deai-figure-skill/
-├── README.md                          # English documentation
-├── README.zh-CN.md                    # Chinese documentation (简体中文说明)
-├── LICENSE                            # MIT License
-├── install.ps1 / install.sh           # One-command global/local skill installers
-├── docs/
-│   └── showcase_preview.png           # 300 DPI bilingual showcase (CVPR 174 mm + Chinese 172 mm)
-└── skills/
-    └── my-journal-figure-skill/       # Standard Agent Skill directory
-        ├── SKILL.md                   # Design, revision, review and preflight workflows
-        ├── scripts/
-        │   ├── review_figures.py      # Paper, equation, panel, image and editable export checks
-        │   ├── figure_cli.py          # 9-subcommand CLI (review-figures, env, grid, crop, matte, gate-export, preflight, contact-sheet, report)
-        │   └── journal_svg_kit.py     # Portable 6-layer SVG engine (Figo + standalone fallback)
-        ├── references/
-        │   ├── physical_elements.md   # Physical subjects, source selection and image prompts
-        │   ├── reviewer.md            # Scientific review guide in Chinese
-        │   ├── review_spec.md         # Offline spec and limitations
-        │   ├── visual_grammar.md      # CVPR / IEEE / Nature De-AI visual rules
-        │   ├── venue_presets.json     # Print-width & typography presets (CVPR, IEEE, NeurIPS, Nature, AAS)
-        │   └── provenance_template.md # Open-access copyright attribution & QA report template
-        └── examples/
-            └── demo_pipeline_figure.py
-```
+**A named architecture.** This small synthetic linear fit illustrates the [LoRA equation](https://arxiv.org/pdf/2106.09685#page=4). The same held-out input is evaluated with the frozen matrix and the adapted projection.
 
----
+![Low-rank factors, frozen branch and eight matched output components](docs/method-lora.png)
+
+[Build all four figures and read their captions](skills/my-journal-figure-skill/examples/README.md) · [Original bilingual pipeline](docs/showcase_preview.png) · [Skill entry point](skills/my-journal-figure-skill/SKILL.md)
 
 ## Installation
 
-Extract the [complete v1.1 ZIP with the physical asset guide](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.1/my-journal-figure-skill-v1.1-full.zip) into your agent's skills directory so that `my-journal-figure-skill/SKILL.md` is directly beneath it. Alternatively, use the repository installers below. Save local edits first because the installers replace the target directory. The CLI examples below run from a repository checkout. For the ZIP, run from the extracted skill folder and drop the `skills/my-journal-figure-skill/` prefix.
+Extract the [complete skill ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.2/my-journal-figure-skill-v1.2.zip) into the agent's skills directory, typically `~/.agents/skills`. It should contain `my-journal-figure-skill/SKILL.md`. Alternatively, clone the repository. Save local edits before running the repository installers because they replace the target directory.
 
-Use `uv run` for inline dependencies, or Python 3.10+ with PyMuPDF, Pillow and NumPy. Check the installed version with `python scripts/figure_cli.py --version` inside the skill folder.
-
-### 1. Install the Agent Skill
-
-**Windows (PowerShell):**
-```powershell
+~~~sh
 git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
 cd figo-deai-figure-skill
-.\install.ps1
-```
-*(Installs to `~/.agents/skills/my-journal-figure-skill` by default; pass `-Target "$HOME\.claude\skills"` or `-Target "$HOME\.gemini\config\skills"` for other agent roots.)*
+~~~
 
-**macOS / Linux:**
-```bash
-git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
-cd figo-deai-figure-skill
-bash install.sh
-```
+Run `.\install.ps1` in Windows PowerShell or `bash install.sh` on macOS or Linux. Pass `-Target "$HOME\.claude\skills"` or the first Bash argument to choose a different skills directory.
 
-### 2. Optional (Recommended): Connect [Figo (`PaperHarness`)](https://github.com/jzx05/PaperHarness)
+Use Python 3.10+ with `pymupdf>=1.24`, `pillow>=10` and `numpy>=1.26`, or `uv run scripts/figure_cli.py` for inline dependencies. For the full geometry gate, PDF, draw.io, SVG and 300 dpi PNG exports, set up [Figo / PaperHarness](https://github.com/jzx05/PaperHarness). Discovery checks `./Figo`, `../Figo` and `~/Figo`. Use `FIGO_HOME`, `--figo-root` or a local `~/.config/my-journal-figure-skill/figo-root.txt` for other locations. Keep each delivered SVG with its `assets` directory.
 
-For the full **22-check geometry/overlap Hard Gate**, curated official tech logo library (`logos/*`, `tabler/*`), and automatic **`.drawio` + Chromium TrueType PDF** export:
-1. Clone and set up [Figo (`jzx05/PaperHarness`)](https://github.com/jzx05/PaperHarness) in `./Figo`, `~/Figo`, or point `FIGO_HOME` to your Figo directory.
-2. Use `detect-env` to check the active engine. Without Figo, `gate-export` produces standalone SVG only. Preflight and review can still run on existing PDFs.
+## Quick start
 
----
+Ask an agent such as Codex, Claude Code or Antigravity to use the installed skill.
 
-## Quick Start
+> Use my-journal-figure-skill to compare this draft with the reference. Preserve the evidence and conditions. Replace algorithm descriptions with matched outputs or the defining equation. Compare the versions at journal width and deliver the editable figure and review records.
 
-### Review existing figures
+Run these commands from the installed skill directory. Use a new diagnostic path each time. Replace sample filenames and plans with those of the current project.
 
-Follow the [specification](skills/my-journal-figure-skill/references/review_spec.md) to map the submitted PDF, artwork, captions and equation anchors in `review.json`. Use `claims_by_figure` for an image that serves different purposes. This command runs offline. Verify original sources and reuse terms separately.
+~~~sh
+python scripts/figure_cli.py --version
+python scripts/figure_cli.py detect-env --output env.json
+python scripts/figure_cli.py learn-style --input reference.png --profile scene --note "Compare the same subject at equal scale" --output style.json
+python scripts/figure_cli.py check-plan --plan examples/scene_plan.json --output plan-check.json
+python scripts/figure_cli.py visual-review --pdf new.pdf --profile scene --width-mm 172 --baseline old.pdf --reference style.json --output visual.json
+python scripts/figure_cli.py review-figures --spec review.json --output findings.json
+~~~
 
-```bash
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py review-figures --spec review.json --output findings.json
-```
+The other seven commands are `grid-sheet`, `crop-assets`, `matte-3d`, `gate-export`, `preflight-pdf`, `contact-sheet` and `report`. Use `--help` on a subcommand for options. The [print presets](skills/my-journal-figure-skill/references/venue_presets.json) include AAS 172/82 mm, IEEE 178/88 mm, CVPR 174 mm, NeurIPS 139.7 mm and Nature 180 mm. Check the publication's current template and final placement.
 
-Use a fresh output path. With a completed report, exit code 1 signals blocking issues, 2 indicates open questions and 0 means the implemented checks found no issue. An error can also return 1 without a report. Run the local regression suite with `python -m unittest discover -s tests -v` after installing PyMuPDF, Pillow and NumPy.
+**Interpreting results.** For completed review reports, 0 means implemented checks are clear, 1 signals a block and 2 requests review. Errors may also return a nonzero code without a report. Without Figo, export still provides an SVG. An export requesting PDF checks via `--profile` reports `NOT_RUN` and returns 2 in this mode. Use `visual-review --final` to bind a manual inspection to the exact PDF hash. Local measurements cannot establish authorship, scientific validity or permission. Reference capture performs no training or OCR. Retrieval and image generation depend on the agent's available tools.
 
-### Via Natural Language in Your Coding Agent
-Once installed, simply prompt your agent (Antigravity, Claude Code, Codex, etc.):
-> *"Use `my-journal-figure-skill` with the `cvpr_double` (or `ieee_double` / `aas_double`) preset to redesign Figure 2 from my Method section. Check the evidence and credits for each panel, keep boxes concise, and deliver editable `.svg`, `.drawio`, and an exact-width `.pdf` passing all QA checks."*
+## Development and credits
 
-### Via CLI (`uv run` or Figo `.venv`)
+Run `python -m unittest discover -s tests -v` in the repository root. See [Contributing](CONTRIBUTING.md).
 
-```bash
-# 1. Probe environment & Figo hard-gate availability
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py detect-env --output env.json
-
-# 2. Build, gate-check, and export exact 174.00 mm CVPR vector PDF + SVG + draw.io + 300 DPI PNG
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py gate-export \
-  --script skills/my-journal-figure-skill/examples/demo_pipeline_figure.py \
-  --func build_demo_figure \
-  --fig-id demo-cvpr \
-  --title "Embodied Perception-Control Pipeline" \
-  --venue cvpr_double \
-  --out-dir ./fig_out \
-  --output ./fig_out/qa.json
-
-# 3. Inspect raw paper screenshots with 10% normalized grids & batch-crop with copyright tracking
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py grid-sheet --input-dir ./raw_shots --cols 3 --output ./grid.png
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py crop-assets --spec ./crops.json --out-dir ./crops --output ./paper_crops_manifest.json
-
-# 4. Strip pure-white backgrounds from studio 3D renders to clean RGBA cutouts
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py matte-3d --input ./raw_3d.png --tolerance 24 --output ./cutout.png
-
-# 5. Standalone PyMuPDF preflight + 300 DPI contact sheet + Markdown provenance report
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py preflight-pdf --pdf ./fig_out/demo-cvpr.pdf --target-width-mm 174.0 --output ./fig_out/preflight.json
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py contact-sheet --inputs ./fig_out/demo-cvpr.pdf --dpi 300 --cols 1 --output ./fig_out/sheet.png
-uv run skills/my-journal-figure-skill/scripts/figure_cli.py report --qa-json ./fig_out/qa.json --output ./fig_out/qa_report.md
-```
-
----
-
-## Supported Venue Presets (`venue_presets.json`)
-
-These are configurable starting values. Check the target publication's template and the width actually used in the final document.
-
-| Preset ID | Target Venue | Print Width | Typography Stack |
-| :--- | :--- | :---: | :--- |
-| `cvpr_double` | CVPR / ICCV / ECCV | `174.0 mm` | Bold Serif (`TeX Gyre Termes` / `Times New Roman`) |
-| `ieee_double` / `ieee_single` | IEEE Trans. / T-RO / TPAMI / ICRA | `178.0 mm` / `88.0 mm` | Bold Serif |
-| `neurips_full` | NeurIPS / ICML / ICLR | `139.7 mm` | Bold Serif |
-| `nature_double` | Nature / Nature Communications | `180.0 mm` | Clean Sans / Serif |
-| `aas_double` / `aas_single` | *Acta Automatica Sinica* / Chinese Journals | `172.0 mm` / `82.0 mm` | TrueType `SimHei` (weight `400`, 0 Type 3) + `SimSun` + `Times New Roman` (`min CJK >= 7.0 pt`) |
-
----
-
-## Acknowledgements & License
-
-- Built on top of **[Figo (`jzx05/PaperHarness`)](https://github.com/jzx05/PaperHarness)**, licensed under the **Apache License 2.0**. Huge thanks to the Figo contributors for the deterministic SVG rendering, 22-check geometry gate, curated icon/logo library, and `.drawio` export infrastructure.
-- The demo uses example logos from Figo. Check the terms for each asset and its intended use separately.
-- This repository itself is released under the **[MIT License](./LICENSE)**.
+Repository code is licensed under [MIT](LICENSE). Thanks to [Figo / PaperHarness](https://github.com/jzx05/PaperHarness) for geometry checks, fonts and export support. Image, font and logo terms remain separate. The examples use synthetic data and an attributed CC0 frame. User-provided reference figures and private papers are excluded.

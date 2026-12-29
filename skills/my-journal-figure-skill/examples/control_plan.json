@@ -1,0 +1,28 @@
+{
+  "profile": "control",
+  "focus": "Candidate trajectories and selected first move.",
+  "claim": "Residual feedback updates a prediction model after a disturbance.",
+  "reading_order": "Reference, objective, predicted states, response and residual feedback.",
+  "panels": [
+    {
+      "id": "example",
+      "role": "method",
+      "method": "Receding-horizon control",
+      "input": "Scalar state, step target, disturbance model",
+      "output": "Selected command, state response and residual estimate",
+      "claim": "Residual feedback updates a prediction model after a disturbance.",
+      "visible": "Candidate trajectories and selected first move.",
+      "assets": [
+        {
+          "kind": "simulation",
+          "method": "Receding-horizon control",
+          "code": "algorithm_cases.py#control",
+          "inputs": "Scalar state, step target, disturbance model",
+          "parameters": "8 steps, 41 constant inputs, estimator gain 0.48",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    }
+  ]
+}

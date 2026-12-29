@@ -1,5 +1,7 @@
 # Offline figure checks
 
+This is the manuscript-level review. Use a separate [visual plan and print-width comparison](visual_review.md) to check module content and layout. The two schemas serve different purposes.
+
 Run `python scripts/figure_cli.py review-figures --spec review.json --output findings.json`. Choose a new JSON output for each run. Paths in the spec are relative to the spec file. Use a single-page PDF per figure. The manuscript and the figure PDFs must be from the same revision.
 
 ```json
@@ -40,7 +42,7 @@ Run `python scripts/figure_cli.py review-figures --spec review.json --output fin
 
 | Field | Meaning |
 |---|---|
-| kind, claim, target_figures, sha256 | Use original, generated, measured, simulation, schematic or reused. Give a specific supported claim, list matching figure IDs, and hash the placed file. |
+| kind, claim, target_figures, sha256 | Use original, generated, measured, simulation, schematic, photo, cad or reused. Use original for your own source material. For external photos and CAD, supply the complete attribution and verification fields. Give a specific supported claim, list matching figure IDs, and hash the placed file. |
 | attribution, source_url, source_panel | Authors and year, primary landing page, figure and subpanel. |
 | source_title, resolved_title | Expected full paper title and actual title read at the identifier. A mismatch is a conflict to investigate. |
 | source_checked, claim_supported | Use booleans. Omit if unknown. Use false for a confirmed source or claim contradiction. |

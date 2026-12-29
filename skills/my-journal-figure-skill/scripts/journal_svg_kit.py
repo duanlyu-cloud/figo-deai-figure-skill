@@ -261,6 +261,8 @@ class AssetSpec:
     caption: str = ""
     prompt: str = ""
     owner: Optional[str] = None
+    origin: str = "generated"
+    source_ref: str = ""
 
 
 @dataclass(frozen=True)
@@ -913,6 +915,8 @@ class JournalCanvas:
         layer: Literal["assets", "backdrop"] = "assets",
         as_node: bool = False,
         prompt: str = "",
+        origin: Optional[str] = None,
+        source_ref: str = "",
         opacity: Optional[float] = None,
     ) -> BBox:
         if vid in self._used_asset_ids:
@@ -931,7 +935,14 @@ class JournalCanvas:
         w_f, h_f = float(w), float(h)
 
         dest_filename = src_path.name
-        href = f"assets/generated/{dest_filename}"
+        meta = self._manifest_meta.get(src_path.name, {})
+        origin = origin or meta.get("kind") or ("reused" if meta.get("source_url") else "generated")
+        if origin not in {"original", "generated", "measured", "simulation", "schematic", "reused", "photo", "cad"}:
+            raise ValueError(f"Invalid image origin: {origin}")
+        source_ref = source_ref or str(meta.get("source_url") or "")
+        href = f"assets/{origin}/{dest_filename}"
+        if any(a.href.casefold() == href.casefold() and a.source_path != src_path for a in self.placed_assets):
+            raise ValueError(f"Conflicting asset names: {dest_filename}")
         if not prompt and src_path.name in self._manifest_meta:
             m = self._manifest_meta[src_path.name]
             attr = m.get("attribution") or m.get("prompt") or src_path.name
@@ -948,7 +959,7 @@ class JournalCanvas:
             "id": img_id, "href": href,
             "x": svg_number(x), "y": svg_number(y),
             "width": svg_number(w_f), "height": svg_number(h_f),
-            "preserveAspectRatio": par, "ph-source": f"generated:{img_id}",
+            "preserveAspectRatio": par, "ph-source": source_ref or f"{origin}:{img_id}", "data-origin": origin,
         }
         if clip_url:
             img_attrs["clip-path"] = clip_url
@@ -995,7 +1006,7 @@ class JournalCanvas:
             AssetSpec(
                 asset_id=img_id, source_path=src_path, dest_filename=dest_filename,
                 href=href, x=x, y=y, width=w_f, height=h_f, framed=framed,
-                caption=caption, prompt=prompt, owner=eff_owner,
+                caption=caption, prompt=prompt, owner=eff_owner, origin=origin, source_ref=source_ref,
             )
         )
         return bbox

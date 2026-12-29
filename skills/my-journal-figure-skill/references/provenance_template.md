@@ -10,6 +10,14 @@ Generated {{timestamp}} · {{venue}} · {{width_mm}} mm · {{engine_mode}}
 
 Technical results cover the recorded export only. Check the matching editable file and manuscript page. A missing report, skipped check or unresolved warning remains open.
 
+## Visual review
+
+| Figure | Profile | Text box fraction | Prose units per 100 cm² | Status | Review codes |
+|---|---|---|---|---|---|
+{{visual_rows}}
+
+Check the actual reading order with module names hidden. Look at logos, embedded labels, equations, scale bars and sensory cues separately. A technical pass does not clear visual findings.
+
 ## Source records
 
 | Filename | Declared figures | Source and panel | Recorded terms | Next check |

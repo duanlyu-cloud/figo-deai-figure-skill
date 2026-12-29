@@ -19,6 +19,9 @@ Subcommands (all write structured outputs to ``--output`` and keep stdout concis
   - preflight-pdf : Audit a figure PDF or compiled manuscript PDF via PyMuPDF.
   - contact-sheet : Render PDFs/PNGs into a high-resolution multi-column visual review sheet.
   - review-figures: Compare figure PDFs, manuscript, SVG placements and evidence records.
+  - learn-style   : Extract compact reference composition measurements.
+  - check-plan    : Inspect panel choices, evidence records and declared visual roles.
+  - visual-review : Review the final figure at print width against an earlier draft and reference.
   - report        : Generate Markdown QA + OA copyright attribution report from QA & manifest JSON.
 """
 from __future__ import annotations
@@ -26,6 +29,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -49,6 +53,7 @@ REFERENCES_DIR = SKILL_ROOT / "references"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import visual_review
 from review_figures import (
     SKILL_VERSION, digest, evidence_gaps, for_figure, targets, title_conflict, run as review_figures,
 )
@@ -123,6 +128,9 @@ def discover_figo_root(explicit: Optional[str] = None) -> Optional[Path]:
     if env_home:
         candidates.append(Path(env_home))
     candidates.extend(DEFAULT_FIGO_CANDIDATES)
+    local = Path.home() / ".config" / "my-journal-figure-skill" / "figo-root.txt"
+    if local.is_file():
+        candidates.append(Path(local.read_text(encoding="utf-8-sig").strip()).expanduser())
     for cand in candidates:
         try:
             p = cand.resolve()
@@ -181,7 +189,12 @@ def audit_pdf(
     target_width_mm: Optional[float] = None,
     min_cjk_pt: float = 7.0,
     max_image_share: float = 0.35,
+    min_latin_pt: float = 0.0,
 ) -> Dict[str, Any]:
+    if not 0 < max_image_share <= 1 or any(not math.isfinite(v) or v < 0 for v in (min_cjk_pt, min_latin_pt)):
+        raise ValueError("Invalid image share or font threshold")
+    if target_width_mm is not None and (not math.isfinite(target_width_mm) or target_width_mm <= 0):
+        raise ValueError("Invalid target width")
     with pymupdf.open(pdf_path) as doc:
         n_pages = len(doc)
         first = doc[0]
@@ -194,6 +207,7 @@ def audit_pdf(
         tofu_total = 0
         min_cjk = 999.0
         min_latin = 999.0
+        latin_letters = 999.0
         max_img_share = 0.0
         total_rasters = 0
 
@@ -224,6 +238,8 @@ def audit_pdf(
                             min_cjk = min(min_cjk, sz)
                         else:
                             min_latin = min(min_latin, sz)
+                        if any(ch.isascii() and ch.isalpha() for ch in txt):
+                            latin_letters = min(latin_letters, sz)
                         for ch in txt:
                             if ch in ("\ufffd", "\u25a1", "\u25a0"):
                                 page_tofu += 1
@@ -247,6 +263,8 @@ def audit_pdf(
         issues.append(f"tofu_chars={tofu_total} on pages {tofu_pages}")
     if min_cjk > 0.0 and min_cjk < float(min_cjk_pt):
         issues.append(f"min_cjk_pt={min_cjk:.2f} < {float(min_cjk_pt):.2f}")
+    if latin_letters != 999.0 and latin_letters < min_latin_pt:
+        issues.append(f"min_latin_letters_pt={latin_letters:.2f} < {min_latin_pt:.2f}")
     if n_pages == 1 and max_img_share > float(max_image_share):
         issues.append(f"max_image_area_share={max_img_share:.4f} > {float(max_image_share):.2f}")
 
@@ -261,6 +279,9 @@ def audit_pdf(
         "tofu_pages": tofu_pages,
         "min_pt_cjk": round(min_cjk, 2),
         "min_pt_latin": round(min_latin, 2),
+        "min_latin_letters_pt": round(latin_letters, 2) if latin_letters != 999.0 else None,
+        "min_latin_required_pt": min_latin_pt,
+        "max_single_image_limit": max_image_share,
         "raster_images": total_rasters,
         "max_image_area_share": round(max_img_share, 4),
         "pub_qa_pass": len(issues) == 0,
@@ -501,7 +522,37 @@ def _load_builder_func(script_path: Path, func_name: str):
     return fn
 
 
+def asset_target(folder, spec):
+    origin = getattr(spec, "origin", "generated")
+    name = spec.dest_filename
+    if origin not in {"original", "measured", "generated", "simulation", "reused", "schematic", "photo", "cad"} or Path(name).name != name or name in {"", ".", ".."}:
+        raise ValueError("Invalid visual asset destination")
+    target = folder / "assets" / origin / name
+    if not target.resolve().is_relative_to(folder.resolve()):
+        raise ValueError("Asset outside output folder")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def copy_visual(source, destination):
+    if Path(source).resolve() != destination.resolve():
+        shutil.copyfile(source, destination)
+
+
 def cmd_gate_export(args: argparse.Namespace) -> int:
+    if not args.profile and (args.reference or args.baseline or args.plan):
+        raise ValueError("Supply --profile to enable visual review")
+    if args.fig_id in ("", ".", "..") or any(c in args.fig_id for c in ("/", "\\", ":")):
+        raise ValueError("Use a single file stem for --fig-id")
+    if Path(args.output).resolve() == (Path(args.out_dir) / (args.fig_id+".png")).resolve():
+        raise ValueError("Keep the QA file separate from the preview")
+    for previous in (args.baseline, args.reference, args.plan):
+        if previous:
+            src = Path(previous).resolve(strict=True)
+            for ext in (".pdf", ".svg", ".png", ".drawio"):
+                dest = Path(args.out_dir) / (args.fig_id + ext)
+                if dest.resolve() == src or (dest.exists() and src.samefile(dest)):
+                    raise ValueError("Export to a new location. Keep the baseline and reference intact.")
     # Auto-delegate to detected Figo .venv Python when current interpreter lacks `figo`
     if not args.in_figo_subprocess:
         try:
@@ -528,6 +579,11 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
                     re_cmd.extend(["--venue", args.venue])
                 if args.width_mm is not None:
                     re_cmd.extend(["--width-mm", str(args.width_mm)])
+                if args.profile:
+                    re_cmd.extend(["--profile", args.profile])
+                for field in ("baseline", "reference", "plan"):
+                    if getattr(args, field):
+                        re_cmd.extend(["--"+field, str(Path(getattr(args, field)).resolve())])
                 proc = subprocess.run(re_cmd, env=figo_env_vars(froot))
                 return proc.returncode
 
@@ -535,6 +591,12 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
     width_mm = float(args.width_mm if args.width_mm is not None else preset.get("width_mm", 174.0))
     min_cjk_pt = float(preset.get("min_cjk_pt", 7.0))
     max_img_share = float(preset.get("max_single_image_share", 0.35))
+    min_latin_pt = 0.0
+    if not math.isfinite(width_mm) or width_mm <= 0:
+        raise ValueError("Invalid target width")
+    if args.profile:
+        max_img_share = visual_review.PROFILES[args.profile]["image_share"]
+        min_latin_pt = float(preset.get("min_latin_pt", 0.0))
 
     script_path = Path(args.script).resolve()
     out_dir = Path(args.out_dir).resolve()
@@ -591,10 +653,11 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
         if placed_assets:
             pack.generated_dir.mkdir(parents=True, exist_ok=True)
             for spec in placed_assets:
-                dst = pack.generated_dir / spec.dest_filename
-                shutil.copyfile(spec.source_path, dst)
+                dst = asset_target(pack.root, spec)
+                copy_visual(spec.source_path, dst)
                 prov.add(
-                    spec.asset_id, kind="generated", file=pack.relative(dst),
+                    spec.asset_id, kind=getattr(spec, "origin", "generated"), file=pack.relative(dst),
+                    source_ref=getattr(spec, "source_ref", ""), sha256=digest(dst),
                     source=str(spec.source_path), prompt=spec.prompt or spec.dest_filename,
                     box=[round(spec.x, 1), round(spec.y, 1), round(spec.width, 1), round(spec.height, 1)],
                     framed=spec.framed,
@@ -627,15 +690,25 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
 
         scale_pdf_to_width_mm(pack.figure_pdf_path, delivery_pdf, width_mm)
         shutil.copyfile(pack.source_path, delivery_svg)
+        # Ship the two Figo serif faces referenced by the editable SVG together with their notice.
+        from figo.fonts import faces
+        notice = Path(faces.__file__).resolve().parent / "data" / "GUST-FONT-LICENSE.txt"
+        if notice.is_file():
+            for name in ("texgyretermes-regular.ttf", "texgyretermes-bold.ttf"):
+                face = pack.root / "assets" / "fonts" / name
+                if face.is_file() and "assets/fonts/"+name in svg_src:
+                    fonts = out_dir / "assets" / "fonts"
+                    fonts.mkdir(parents=True, exist_ok=True)
+                    copy_visual(face, fonts / name)
+                    copy_visual(notice, fonts / notice.name)
         if placed_assets:
-            gen_out = out_dir / "assets" / "generated"
-            gen_out.mkdir(parents=True, exist_ok=True)
             for spec in placed_assets:
-                shutil.copyfile(pack.generated_dir / spec.dest_filename, gen_out / spec.dest_filename)
+                copy_visual(asset_target(pack.root, spec), asset_target(out_dir, spec))
         if pack.figure_drawio_path.is_file():
             shutil.copyfile(pack.figure_drawio_path, delivery_drawio)
         render_pdf_to_png(delivery_pdf, delivery_png, dpi=300)
-        pub_qa = audit_pdf(delivery_pdf, target_width_mm=width_mm, min_cjk_pt=min_cjk_pt, max_image_share=max_img_share)
+        pub_qa = audit_pdf(delivery_pdf, target_width_mm=width_mm, min_cjk_pt=min_cjk_pt, max_image_share=max_img_share,
+                           min_latin_pt=min_latin_pt)
 
         result = {
             "mode": "figo_hard_gate",
@@ -664,10 +737,8 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
         # Graceful standalone fallback when Figo is not installed
         delivery_svg.write_text(svg_src, encoding="utf-8")
         if placed_assets:
-            gen_out = out_dir / "assets" / "generated"
-            gen_out.mkdir(parents=True, exist_ok=True)
             for spec in placed_assets:
-                shutil.copyfile(spec.source_path, gen_out / spec.dest_filename)
+                copy_visual(spec.source_path, asset_target(out_dir, spec))
         result = {
             "mode": "standalone_fallback",
             "fig_id": args.fig_id,
@@ -680,6 +751,20 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
         }
         passed = True
 
+    visual_rc = 0
+    if args.profile:
+        if result["mode"] == "standalone_fallback":
+            result["visual_review"] = {"status": "NOT_RUN", "reason": "PDF unavailable"}
+            visual_rc = 2
+        else:
+            check = visual_review.audit(delivery_pdf, args.profile, width_mm, args.baseline,
+                                        args.reference, args.plan)
+            result["visual_review"] = check
+            visual_rc = visual_review.RETURNS[check["status"]]
+    result["asset_records"] = [
+        {"id": spec.asset_id, "file": asset_target(out_dir, spec).relative_to(out_dir).as_posix(),
+         "origin": getattr(spec, "origin", "generated"), "source_ref": getattr(spec, "source_ref", ""),
+         "sha256": digest(asset_target(out_dir, spec))} for spec in placed_assets]
     result["skill_version"] = SKILL_VERSION
     result["review_required"] = True
     result["technical_status"] = ("NOT_RUN" if result["figo_gate_passed"] is None else
@@ -688,8 +773,10 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
     out_json = Path(args.output)
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Export ({result['mode']}) finished -> {out_json.resolve()} | export_ok={passed}")
-    return 0 if passed else 1
+    visual_status = result.get("visual_review", {}).get("status", "OFF")
+    print(f"Export ({result['mode']}) finished -> {out_json.resolve()} | technical={result['technical_status']} "
+          f"| visual={visual_status} | export_ok={passed and visual_rc == 0}")
+    return visual_rc if passed else 1
 
 
 def cmd_preflight_pdf(args: argparse.Namespace) -> int:
@@ -702,6 +789,7 @@ def cmd_preflight_pdf(args: argparse.Namespace) -> int:
         target_width_mm=args.target_width_mm,
         min_cjk_pt=args.min_cjk_pt,
         max_image_share=args.max_image_share,
+        min_latin_pt=args.min_latin_pt,
     )
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -775,6 +863,14 @@ def cmd_report(args: argparse.Namespace) -> int:
             f"{r.get('drawio_exported', False)} ({len(r.get('drawio_warnings') or [])} warnings) | **{status}** |"
         )
 
+    visual_rows = []
+    for record in records:
+        visual = record.get("visual_review") or {}
+        stats = visual.get("metrics", {})
+        codes = sorted({f["code"] for f in visual.get("findings", [])})
+        visual_rows.append(f"| {record.get('fig_id', '-')} | {visual.get('profile', '-')} | "
+                           f"{stats.get('text_share', '-')} | {stats.get('units_per_100cm2', '-')} | "
+                           f"{visual.get('status', 'NOT_RUN')} | {', '.join(codes) or '-'} |")
     prov_rows: List[str] = []
     if args.manifest:
         mdata = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
@@ -801,6 +897,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         .replace("{{width_mm}}", str(width_mm))
         .replace("{{engine_mode}}", str(mode))
         .replace("{{qa_rows}}", "\n".join(qa_rows))
+        .replace("{{visual_rows}}", "\n".join(visual_rows))
         .replace("{{provenance_rows}}", "\n".join(prov_rows))
     )
     out = Path(args.output)
@@ -851,12 +948,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--out-dir", required=True, help="Output directory for SVG/PDF/PNG/drawio")
     p_exp.add_argument("--output", required=True, help="Output QA JSON path")
     p_exp.add_argument("--in-figo-subprocess", action="store_true", help=argparse.SUPPRESS)
+    visual_review.visual_args(p_exp)
     p_exp.set_defaults(func_cb=cmd_gate_export)
+    visual_review.register(sub)
 
     p_pre = sub.add_parser("preflight-pdf", help="Run PyMuPDF publication preflight audit on PDF")
     p_pre.add_argument("--pdf", required=True, help="Target PDF file path")
     p_pre.add_argument("--target-width-mm", type=float, default=None, help="Expected width in mm")
     p_pre.add_argument("--min-cjk-pt", type=float, default=7.0, help="Minimum allowed CJK font size (pt)")
+    p_pre.add_argument("--min-latin-pt", type=float, default=0., help="Minimum size of spans with Latin letters")
     p_pre.add_argument("--max-image-share", type=float, default=0.35, help="Max single raster image area share")
     p_pre.add_argument("--output", required=True, help="Output audit JSON path")
     p_pre.set_defaults(func_cb=cmd_preflight_pdf)
@@ -888,7 +988,7 @@ def main() -> int:
     try:
         # A report or preview must never replace one of its source documents.
         out = Path(args.output).resolve()
-        inputs = [getattr(args, key, None) for key in ("input", "pdf", "script", "spec", "qa_json", "manifest")]
+        inputs = [getattr(args, key, None) for key in ("input", "pdf", "script", "spec", "qa_json", "manifest", "baseline", "reference", "plan")]
         inputs.extend(getattr(args, "inputs", []))
         if any(p and (Path(p).resolve() == out or (out.exists() and Path(p).exists() and out.samefile(p))) for p in inputs):
             raise ValueError("Output must differ from all inputs")

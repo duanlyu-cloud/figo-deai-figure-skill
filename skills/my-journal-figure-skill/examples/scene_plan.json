@@ -1,0 +1,28 @@
+{
+  "profile": "scene",
+  "focus": "Original and replanned routes share their coordinates.",
+  "claim": "One circular exclusion changes a least-cost path.",
+  "reading_order": "Height, then expanded cells, then paired paths. Compare accumulated costs.",
+  "panels": [
+    {
+      "id": "example",
+      "role": "method",
+      "method": "A*",
+      "input": "120 by 80 cost grid and shared endpoints",
+      "output": "Visited cells, optimal paths and costs",
+      "claim": "One circular exclusion changes a least-cost path.",
+      "visible": "Original and replanned routes share their coordinates.",
+      "assets": [
+        {
+          "kind": "simulation",
+          "method": "A*",
+          "code": "algorithm_cases.py#scene",
+          "inputs": "120 by 80 cost grid and shared endpoints",
+          "parameters": "Eight neighbors, Euclidean lower bound, radius 14 grid units",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    }
+  ]
+}

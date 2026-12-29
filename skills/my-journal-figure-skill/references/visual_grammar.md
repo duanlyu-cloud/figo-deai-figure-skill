@@ -10,9 +10,18 @@ For physical subjects, apply the [asset selection and verification workflow](phy
 
 Select the least ambiguous representation. A diagram can explain a coupling more clearly than a photograph. Use measurements for magnitude, mechanisms for causality and images for visible phenomena. Group assets by evidence type. Keep a scale bar and source whenever scale matters. A label over a generated render must not suggest an observed device or a measured segmentation. Do not place two unrelated studies on a shared axis. Verify every borrowed panel using [the reviewer guide](reviewer.md).
 
+<a id="algorithm-panels"></a>
+
+### Algorithm panels and method comparisons
+
+- Pick the change a reader should see. For segmentation, pair one frame with its actual mask or candidate map. For planning, hold start, goal and map extent fixed and show the obstacle, search or cost field, and revised route. For estimation or control, pair missing observations, uncertainty or constraints with their effect on the state or trajectory. Use a shared visual anchor across stages. Follow the user’s reference for reading order and relative prominence, without copying unrelated content.
+- For a named method, prefer measured or executed outputs. Next consider a verified, reusable original panel. Trace the dataset, metric, operating conditions, axes, identity of the method and exact figure credit. A classic example may explain the mechanism. A claim of state-of-the-art performance needs a dated, comparable benchmark. Never relabel a baseline as a newer algorithm.
+- If a suitable panel is unavailable, run an appropriate method on a disclosed example and retain code, inputs, parameters and seed. Identify synthetic cases at the panel or in a clearly keyed caption. Keep independent examples separate from measured results. A generated illustration may show component structure, geometry or a conceptual interaction. Never generate a benchmark, measured trace, simulation result, mask or confidence band as visual filler.
+- Inspect at the same print width as the previous version. Cover module names and check whether the transformation and direction can be recovered from the remaining marks. If a paragraph or a generic box still carries the main point, change the representation. Keep short signal names, decision conditions, scales, uncertainty and legible keys. Preserve equations and quantitative plots where these already express the claim directly.
+
 ## 3. Reference Color Palette & Surface Hierarchy
 
-Pure crisp `#FFFFFF` canvas with high-contrast dark ink (`#111827`) and flat, low-saturation semantic fills:
+Treat these colors as defaults. Follow the reference roles and publication requirements when they differ. Use a `#FFFFFF` canvas with high-contrast dark ink (`#111827`) and flat, low-saturation semantic fills:
 
 | Token | Fill | Border | Semantic Role |
 | :--- | :--- | :--- | :--- |

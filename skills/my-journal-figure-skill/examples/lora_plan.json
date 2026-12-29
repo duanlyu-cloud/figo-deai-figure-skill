@@ -1,0 +1,35 @@
+{
+  "profile": "control",
+  "focus": "One vector branches into a frozen matrix and a rank-two update.",
+  "claim": "The low-rank branch changes a fixed linear projection by addition.",
+  "reading_order": "Trace the input through both branches and compare the eight output components.",
+  "panels": [
+    {
+      "id": "adapter",
+      "role": "method",
+      "method": "LoRA",
+      "input": "A held-out 12-component vector",
+      "output": "Eight outputs before and after adaptation",
+      "visible": "Actual matrix values, branch shapes, summation and matched outputs.",
+      "claim": "The correction factors as B times A and has rank at most two.",
+      "assets": [
+        {
+          "kind": "architecture",
+          "method": "LoRA",
+          "source": "Hu et al., arXiv:2106.09685v2, Sec. 4.1",
+          "structure": "Frozen W0 plus trainable BA at unit scaling. Independent drawing.",
+          "verified": true
+        },
+        {
+          "kind": "computed",
+          "method": "Batch gradient descent",
+          "code": "algorithm_cases.py#lora",
+          "inputs": "64 synthetic training vectors, one independent test input",
+          "parameters": "r=2, alpha=2, zero initial B, 120 steps, learning rate 0.30",
+          "seed": "41",
+          "executed": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "profiles": {
+    "scene": {
+      "label": "Observed input → method → paired result",
+      "roles": ["dominant input or scene", "aligned intermediate views", "corresponding result", "compact decision and feedback"],
+      "palette": ["#FFFFFF", "#151D26", "#8CCFF0", "#45B89E", "#E7DEF5"],
+      "text_share": 0.115, "units_per_100cm2": 110, "line_units": 16, "cards": 4, "image_share": 0.55
+    },
+    "control": {
+      "label": "Model → controller → plant and measurable feedback",
+      "roles": ["input or compact architecture", "governing equation and action", "observed response", "separate update path"],
+      "palette": ["#FFFFFF", "#101721", "#CFE6F6", "#FFD39E", "#E0F2DC"],
+      "text_share": 0.145, "units_per_100cm2": 130, "line_units": 16, "cards": 5, "image_share": 0.45
+    },
+    "evidence": {
+      "label": "Field imagery or matched observations",
+      "roles": ["large original observation", "aligned comparator", "shared scale", "brief annotation"],
+      "palette": ["#FFFFFF", "#14202C", "#07685F", "#A7461F"],
+      "text_share": 0.10, "units_per_100cm2": 90, "line_units": 15, "cards": 4, "image_share": 0.95
+    },
+    "quantitative": {
+      "label": "Data, equations, uncertainty or formal geometry",
+      "roles": ["domain and units", "measured or computed data", "comparand", "uncertainty or constraints"],
+      "palette": ["#FFFFFF", "#14202C", "#1E5B91", "#A9411E"],
+      "text_share": 0.20, "units_per_100cm2": 155, "line_units": 20, "cards": 6, "image_share": 0.65
+    }
+  },
+  "weights": {
+    "scientific_accuracy": 20, "visible_transformation": 20, "asset_quality": 15,
+    "specificity": 15, "hierarchy": 10, "visual_craft": 10, "manuscript_consistency": 5, "print_editability": 5
+  }
+}

@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 import pymupdf
 from PIL import Image, UnidentifiedImageError
 
-SKILL_VERSION = "1.1"
+SKILL_VERSION = "1.2"
 
 
 def digest(path):
@@ -103,7 +103,7 @@ def evidence_gaps(item):
     missing.extend(k for k in checks if item.get(k) is not True)
     if not targets(item):
         missing.append("target_figures")
-    if kind not in ("original", "generated", "measured", "simulation", "schematic", "reused"):
+    if kind not in ("original", "generated", "measured", "simulation", "schematic", "reused", "photo", "cad"):
         missing.append("kind")
     if "license" in required and str(item.get("license")).lower().strip() in {
         "open access", "arxiv", "unknown", "pending", "tbd", "none"

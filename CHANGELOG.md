@@ -1,5 +1,22 @@
 # Release notes / 版本记录
 
+## v1.2 · Reference-led scientific figures / 从参考图到可复算的方法图
+
+### 中文
+
+- 增加场景、控制、实物证据和定量图四种可调整配置。参考指南按具体论文和图号说明可借鉴的构图关系。
+- 新增 `learn-style`、`check-plan`、`visual-review` 三个离线命令。支持记录构图、逐模块核对来源、同宽复查新旧单图，以及将人工验收记录与最终 PDF 的 SHA-256 关联。
+- 加强实体、算法与商标选材。按对象与作用核实照片、CAD、论文面板、实测和实际运行结果。外观示意须单独标识。输出中保留素材类别、相对路径与校验值。
+- 新增 A*、滚动时域控制、Harris、LoRA 四种可编辑示例和间歇观测卡尔曼滤波算例。示例照片由 Lav Varshney 以 CC0 提供，出处见[说明](skills/my-journal-figure-skill/examples/data/NOTICE.md)。
+- 保留 v1.1 稿件检查、原有九个命令与七个版芯预设。启用视觉配置后增加拉丁字母字号检查。无 Figo 的导出仍可交付 SVG，并明确报告未运行的 PDF 检查。
+
+### English
+
+- Added reference analysis, panel evidence plans and print-width comparisons. The four profiles measure clutter and revision drift. Final inspection is bound to the reviewed PDF.
+- Added a method atlas, five primary figure references, source-aware SVG assets and independent examples for A*, receding-horizon control, Harris detection, LoRA and intermittent Kalman filtering.
+- Kept existing commands, manuscript checks and presets. The opt-in visual gate reports unavailable checks when only the standalone SVG renderer is present.
+- Install from `my-journal-figure-skill-v1.2.zip`. Download `figure-examples-v1.2.zip` for the rendered figures and numerical records.
+
 ## v1.1 · Scientific figure review / 论文配图审稿
 
 **v1.1 补充指南**　[具体元素取材](skills/my-journal-figure-skill/references/physical_elements.md)覆盖作者实物素材、原始观测、经典论文子图和生成式单体示意。下载带 `-full.zip` 后缀的完整包即可使用。命令和配置格式保持不变。
