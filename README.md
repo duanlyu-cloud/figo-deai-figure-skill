@@ -1,6 +1,6 @@
-# Figo scientific figure skill · v1.2
+# Figo scientific figure skill · v1.3
 
-[简体中文](README.zh-CN.md) · [GitHub release](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/tag/v1.2) · [Installable ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.2/my-journal-figure-skill-v1.2.zip) · [Editable examples](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.2/figure-examples-v1.2.zip) · [Changelog](CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [GitHub release](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/tag/v1.3) · [Installable ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.3/my-journal-figure-skill-v1.3.zip) · [Editable examples](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.3/figure-examples-v1.3.zip) · [Changelog](CHANGELOG.md)
 
 [![License MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Built on Figo](https://img.shields.io/badge/Built%20on-Figo%20(PaperHarness)-10b981)](https://github.com/jzx05/PaperHarness)
@@ -11,15 +11,15 @@
 
 The same synthetic field, coordinates and endpoints serve both A* runs. The figure exposes expanded cells, the blocked region, actual routes and accumulated costs. The [numerical examples](skills/my-journal-figure-skill/examples/algorithm_cases.py) generate the underlying records offline.
 
-## What changes in v1.2
+## What is new in v1.3
 
 | Task | Workflow |
 |---|---|
-| Study a strong reference | [Read each reference](skills/my-journal-figure-skill/references/reference_styles.md) for the focal subject, viewpoint, inputs, transformations and returns. Transfer only relationships justified in the new paper. |
-| Show a physical subject | [Source and verify](skills/my-journal-figure-skill/references/physical_elements.md) a real view, measurement, CAD model, authorized paper panel or public photograph. When a conceptual view is missing, an agent can use an available image tool for an individual object, check its interfaces and disclose the illustration. |
-| Explain a method | Prefer real observations and executed outputs. Consider a verified paper panel or accurate adaptation, a recognizable structure or the defining equation. A genuine mark may identify the platform. See the [algorithm atlas](skills/my-journal-figure-skill/references/algorithm_atlas.md). |
-| Reduce visual clutter | [Four profiles](skills/my-journal-figure-skill/references/visual_review.md) flag prose density, long lines, repeated text boxes and possible strokes across labels. Compare drafts at equal print width for shrinking type, loss of imagery and new prose. |
-| Review the paper | Retain [v1.1 manuscript checks](skills/my-journal-figure-skill/references/review_spec.md) for panels, equation references, asset claims, effective PPI, crop loss and selected draw.io differences. Verify scientific meaning and credit separately with the [reviewer guide](skills/my-journal-figure-skill/references/reviewer.md). |
+| Study a strong reference | [Read each reference](skills/my-journal-figure-skill/references/reference_styles.md) for focal subject, viewpoint, inputs, transformations and returns. `compare_reference` checks grid balance, white share and aspect-ratio drift. |
+| Compose with plotting primitives | Build matched panels using `JournalCanvas` primitives (`mini_axes`, `plot_line`, `plot_band`, `colorbar`, `scale_bar`, `legend_row`, `callout_leader`, `matrix_heatmap`) with crisp serif rich-text math spans (`^{2}`, `^{+}`, `^{T}`). |
+| Deliver portable editable outputs | `gate-export` repairs Figo `.drawio` math/fonts/padding by default, supports `--check-drawio` label-visibility rendering, `--embed-svg` base64 standalone packaging (`bundle-svg`) and LaTeX-friendly `--pdf-version 1.5`. |
+| Inspect at print width | Use `contact-sheet --grayscale --hide-text --side-by-side` for grayscale and label-hidden proofs. `visual-review` adds `text_only_boxes`, Bezier crossings with mask awareness, unified plan/manifest schemas and `--svg` cross-checks. |
+| Review the paper | `review-figures` checks panels (including `图 4(a)` and Nature-style), inline/standalone equations, `式(1)至式(4)` ranges, `caption_equation_refs`, effective PPI, crop loss and draw.io fidelity. |
 
 ## More reproducible examples
 
@@ -39,7 +39,7 @@ The same synthetic field, coordinates and endpoints serve both A* runs. The figu
 
 ## Installation
 
-Extract the [complete skill ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.2/my-journal-figure-skill-v1.2.zip) into the agent's skills directory, typically `~/.agents/skills`. It should contain `my-journal-figure-skill/SKILL.md`. Alternatively, clone the repository. Save local edits before running the repository installers because they replace the target directory.
+Extract the [complete skill ZIP](https://github.com/duanlyu-cloud/figo-deai-figure-skill/releases/download/v1.3/my-journal-figure-skill-v1.3.zip) into the agent's skills directory, typically `~/.agents/skills`. It should contain `my-journal-figure-skill/SKILL.md`. Alternatively, clone the repository. Save local edits before running the repository installers because they replace the target directory.
 
 ~~~sh
 git clone https://github.com/duanlyu-cloud/figo-deai-figure-skill.git
@@ -67,7 +67,7 @@ python scripts/figure_cli.py visual-review --pdf new.pdf --profile scene --width
 python scripts/figure_cli.py review-figures --spec review.json --output findings.json
 ~~~
 
-The other seven commands are `grid-sheet`, `crop-assets`, `matte-3d`, `gate-export`, `preflight-pdf`, `contact-sheet` and `report`. Use `--help` on a subcommand for options. The [print presets](skills/my-journal-figure-skill/references/venue_presets.json) include AAS 172/82 mm, IEEE 178/88 mm, CVPR 174 mm, NeurIPS 139.7 mm and Nature 180 mm. Check the publication's current template and final placement.
+The other nine commands are `grid-sheet`, `crop-assets`, `matte-3d`, `gate-export`, `preflight-pdf`, `contact-sheet`, `bundle-svg`, `repair-drawio` and `report`. Use `--help` on a subcommand for options. The [print presets](skills/my-journal-figure-skill/references/venue_presets.json) include AAS 172/82 mm, IEEE 178/88 mm, CVPR 174 mm, NeurIPS 139.7 mm and Nature 180 mm. Check the publication's current template and final placement.
 
 **Interpreting results.** For completed review reports, 0 means implemented checks are clear, 1 signals a block and 2 requests review. Errors may also return a nonzero code without a report. Without Figo, export still provides an SVG. An export requesting PDF checks via `--profile` reports `NOT_RUN` and returns 2 in this mode. Use `visual-review --final` to bind a manual inspection to the exact PDF hash. Local measurements cannot establish authorship, scientific validity or permission. Reference capture performs no training or OCR. Retrieval and image generation depend on the agent's available tools.
 

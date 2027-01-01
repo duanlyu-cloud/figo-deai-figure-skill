@@ -1,5 +1,30 @@
 # Release notes / 版本记录
 
+## v1.3 · Production export hardening, plotting primitives & deeper visual audits
+
+### 中文
+
+- **生产级导出能力回流至 CLI**：新增 `export_utils.py`、`bundle-svg` 与 `repair-drawio` 命令。`gate-export` 默认自动修复 Figo 导出的 `.drawio`（加入锁定白底 `paper-extent`、将 `<tspan>` 上下标与斜/粗体转为 draw.io HTML、映射中英文字体、扩展内嵌 SVG 描边与箭头留白），支持 `--check-drawio` 逐标签渲染可见性核验、`--embed-svg` 生成单文件 Base64 内嵌 `.standalone.svg`，以及 `--pdf-version 1.5` 消除 XeTeX / pdfLaTeX 的 PDF 版本告警。
+- **扩展 `contact-sheet` 审稿校样**：新增 `--grayscale`（灰度核验）、`--hide-text`（PyMuPDF 纯文字擦除的遮字辨识校样，完整保留矢量图元与位图）、`--side-by-side` 与 `--annotate` / `--labels` 并排对照能力。
+- **`JournalCanvas` 轻量级科研绘图原语**：新增 `mini_axes`、`plot_line`、`plot_band`、`colorbar`、`scale_bar`、`legend_row`、`callout_leader`、`matrix_heatmap`。4 张可复现方法图均已接入新原语，并将公式中的 Unicode 上标字符（`²/⁺/ᵀ`）统一为衬线富文本跨度（`^{2}/^{+}/^{T}`）。
+- **增强 `visual_review.py`、`review_figures.py` 与 `audit_pdf()`**：
+  - 新增纯文字模块盒检测（`text_only_boxes`），避免 4 盒纯文字框图漏报；
+  - 修正 `prose_units()` 对含 `× / = / →` 的短英文标签（如 `5 × 5 window`、`Step at k = 34`）误计 0 单位的问题；
+  - 扩展 `crossings()` 支持三次/二次贝塞尔曲线，并按 PDF 绘制顺序识别文本背景白底胶囊遮罩；
+  - 在 `compare_reference` 中增加长宽比偏移检测（`aspect_shift`）；
+  - 统一 `plan.json` 与 `crops.json` 的证据类型与布尔确认别名（`measured`/`measurement`、`reused`/`paper`、`verified`/`source_checked`、`rights_checked`/`reuse_checked`），支持 `--svg` 交叉核验置入图像与子图字母；
+  - `audit_pdf()` 区分正文拉丁字号与上下标字号，记录 `pdf_version` 与 `thresholds_source`，消除 `--profile` 隐式耦合；
+  - `review_figures.py` 扩展支持行尾右对齐公式编号、`式(1)至式(4)` 区间、图号分图 `图 4(a)`、Nature 风格子图及 `caption_equation_refs` 图注公式核验。
+- **精简 `SKILL.md`**：压缩 frontmatter 描述并增加任务-参考文档路由表，降低上下文开销。
+
+### English
+
+- **Upstreamed production export utilities**: Added `export_utils.py`, `bundle-svg`, and `repair-drawio`. `gate-export` now auto-repairs Figo `.drawio` exports (locked white `paper-extent`, HTML sub/sup/italic/bold math, native CJK/Latin font mapping, embedded SVG stroke/marker padding), optionally checks rendered label visibility (`--check-drawio`), packages base64 standalone SVGs (`--embed-svg`), and emits LaTeX-friendly PDF 1.5 (`--pdf-version 1.5`).
+- **Enhanced `contact-sheet` proofs**: Added `--grayscale`, true text-only redaction `--hide-text`, `--side-by-side`, and `--annotate` / `--labels`.
+- **Reusable `JournalCanvas` plotting primitives**: Added `mini_axes`, `plot_line`, `plot_band`, `colorbar`, `scale_bar`, `legend_row`, `callout_leader`, and `matrix_heatmap`, demonstrated in `examples/method_plates.py` with serif rich-span superscripts (`^{2}`, `^{+}`, `^{T}`).
+- **Stronger offline audits**: Added `text_only_boxes` clutter detection, fixed `prose_units()` on English labels containing `× / = / →`, extended `crossings()` to Bezier curves while respecting opaque label masks, added `aspect_shift` in `compare_reference`, unified `plan.json` and `crops.json` evidence schemas with SVG/panel cross-checks, split body vs subscript Latin thresholds in `audit_pdf()`, and broadened `review_figures.py` equation/panel matching plus `caption_equation_refs`.
+- **Slimmer `SKILL.md`**: Trimmed frontmatter description and added a task-to-reference routing table.
+
 ## v1.2 · Reference-led scientific figures / 从参考图到可复算的方法图
 
 ### 中文

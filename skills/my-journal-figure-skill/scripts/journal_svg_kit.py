@@ -23,7 +23,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple, Union
 
 from PIL import Image
 
@@ -272,6 +272,31 @@ class IconSpec:
     url: str = ""
     license: str = ""
     author: str = ""
+
+
+@dataclass(frozen=True)
+class AxesBox:
+    """Coordinate mapper returned by ``JournalCanvas.mini_axes``."""
+
+    aid: str
+    x: float
+    y: float
+    w: float
+    h: float
+    xlim: Tuple[float, float]
+    ylim: Tuple[float, float]
+    owner: Optional[str] = None
+
+    def map_x(self, vx: float) -> float:
+        x0, x1 = self.xlim
+        return self.x + (float(vx) - x0) / (x1 - x0) * self.w
+
+    def map_y(self, vy: float) -> float:
+        y0, y1 = self.ylim
+        return self.y + self.h - (float(vy) - y0) / (y1 - y0) * self.h
+
+    def map(self, vx: float, vy: float) -> Tuple[float, float]:
+        return self.map_x(vx), self.map_y(vy)
 
 
 def fmt_pts(pts: Sequence[Tuple[float, float]]) -> str:
@@ -1246,6 +1271,643 @@ class JournalCanvas:
                 p0, p1 = hits[j], hits[j + 1]
                 sub_element(parent, "line", x1=svg_number(p0[0]), y1=svg_number(p0[1]), x2=svg_number(p1[0]), y2=svg_number(p1[1]), stroke=ec, stroke_width="1.1", opacity=svg_number(hatch_opacity))
             c_val += step_c
+
+    # -----------------------------------------------------------------------
+    # Lightweight Scientific Plotting & Annotation Primitives (v1.3)
+    # -----------------------------------------------------------------------
+    def mini_axes(
+        self,
+        aid: str,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        *,
+        xlim: Tuple[float, float] = (0.0, 1.0),
+        ylim: Tuple[float, float] = (0.0, 1.0),
+        xticks: Optional[Sequence[Union[float, Tuple[float, str]]]] = None,
+        yticks: Optional[Sequence[Union[float, Tuple[float, str]]]] = None,
+        xlabel: str = "",
+        ylabel: str = "",
+        title: str = "",
+        grid_x: bool = False,
+        grid_y: bool = True,
+        bg: Optional[str] = None,
+        bg_rx: float = 0.0,
+        axis_color: str = PAL["ink"],
+        grid_color: str = "#DFE9EC",
+        grid_dash: Optional[str] = None,
+        lw: float = 1.7,
+        tick_fs: float = 19.0,
+        label_fs: float = 20.0,
+        title_fs: float = 22.0,
+        tick_pad_x: float = 18.0,
+        tick_pad_y: float = 14.0,
+        axis_arrows: bool = False,
+        zero_line_y: bool = False,
+        zero_line_x: bool = False,
+        draw_frame: bool = True,
+        owner: Optional[str] = None,
+    ) -> AxesBox:
+        """Create a compact vector data-axes frame and return an ``AxesBox`` mapper."""
+        if w <= 0 or h <= 0:
+            raise ValueError(f"mini_axes({aid!r}) requires positive w and h")
+        if not math.isfinite(xlim[0]) or not math.isfinite(xlim[1]) or xlim[0] == xlim[1]:
+            raise ValueError(f"mini_axes({aid!r}) requires distinct finite xlim")
+        if not math.isfinite(ylim[0]) or not math.isfinite(ylim[1]) or ylim[0] == ylim[1]:
+            raise ValueError(f"mini_axes({aid!r}) requires distinct finite ylim")
+
+        ax = AxesBox(aid=aid, x=float(x), y=float(y), w=float(w), h=float(h), xlim=xlim, ylim=ylim, owner=owner)
+        if bg is not None:
+            attrs: Dict[str, str] = {
+                "x": svg_number(x), "y": svg_number(y),
+                "width": svg_number(w), "height": svg_number(h),
+                "fill": bg, "stroke": "none",
+            }
+            if bg_rx > 0:
+                attrs["rx"] = svg_number(bg_rx)
+            ET.SubElement(self.layer_bg, f"{{{SVG_NS}}}rect", attrs)
+
+        def _norm_ticks(items: Sequence[Union[float, Tuple[float, str]]]) -> List[Tuple[float, str]]:
+            out: List[Tuple[float, str]] = []
+            for item in items:
+                if isinstance(item, tuple):
+                    out.append((float(item[0]), str(item[1])))
+                else:
+                    v = float(item)
+                    out.append((v, str(int(v)) if v.is_integer() else svg_number(v)))
+            return out
+
+        if yticks:
+            for idx, (val, txt) in enumerate(_norm_ticks(yticks)):
+                py = ax.map_y(val)
+                if grid_y:
+                    sub_element(
+                        self.layer_bg, "line",
+                        x1=svg_number(x), y1=svg_number(py), x2=svg_number(x + w), y2=svg_number(py),
+                        stroke=grid_color, stroke_width="1.4",
+                        stroke_dasharray=grid_dash if grid_dash else None,
+                    )
+                if txt:
+                    append_rich_text(
+                        self.layer_text, x - tick_pad_y, py, txt,
+                        fs=tick_fs, fill=axis_color, family=self.font_body, math_family=self.font_math,
+                        anchor="end", owner=owner, elem_id=f"{aid}-yt-{idx}",
+                    )
+
+        if xticks:
+            for idx, (val, txt) in enumerate(_norm_ticks(xticks)):
+                px = ax.map_x(val)
+                if grid_x:
+                    sub_element(
+                        self.layer_bg, "line",
+                        x1=svg_number(px), y1=svg_number(y), x2=svg_number(px), y2=svg_number(y + h),
+                        stroke=grid_color, stroke_width="1.4",
+                        stroke_dasharray=grid_dash if grid_dash else None,
+                    )
+                if txt:
+                    append_rich_text(
+                        self.layer_text, px, y + h + tick_pad_x, txt,
+                        fs=tick_fs, fill=axis_color, family=self.font_body, math_family=self.font_math,
+                        anchor="middle", owner=owner, elem_id=f"{aid}-xt-{idx}",
+                    )
+
+        if zero_line_y and min(ylim) <= 0.0 <= max(ylim):
+            py0 = ax.map_y(0.0)
+            sub_element(
+                self.layer_bg, "line",
+                x1=svg_number(x), y1=svg_number(py0), x2=svg_number(x + w), y2=svg_number(py0),
+                stroke=PAL["muted"], stroke_width="1.4", stroke_dasharray="5 5",
+            )
+        if zero_line_x and min(xlim) <= 0.0 <= max(xlim):
+            px0 = ax.map_x(0.0)
+            sub_element(
+                self.layer_bg, "line",
+                x1=svg_number(px0), y1=svg_number(y), x2=svg_number(px0), y2=svg_number(y + h),
+                stroke=PAL["muted"], stroke_width="1.4", stroke_dasharray="5 5",
+            )
+
+        if draw_frame:
+            if axis_arrows:
+                self.free_arrow(self.layer_bg, [(x, y + h), (x + w + 8.0, y + h)], color=axis_color, width=lw, head_size=(8.0, 5.5))
+                self.free_arrow(self.layer_bg, [(x, y + h), (x, y - 6.0)], color=axis_color, width=lw, head_size=(8.0, 5.5))
+            else:
+                sub_element(
+                    self.layer_bg, "polyline",
+                    points=fmt_pts([(x, y), (x, y + h), (x + w, y + h)]),
+                    fill="none", stroke=axis_color, stroke_width=svg_number(lw),
+                    stroke_linejoin="round", stroke_linecap="round",
+                )
+
+        if title:
+            append_rich_text(
+                self.layer_text, x + w / 2.0, y - 20.0, title,
+                fs=title_fs, fill=axis_color, family=self.font_title, math_family=self.font_math,
+                bold=True, anchor="middle", owner=owner, elem_id=f"{aid}-title",
+            )
+        if xlabel:
+            append_rich_text(
+                self.layer_text, x + w / 2.0, y + h + tick_pad_x + (label_fs * 1.15 if xticks else 4.0), xlabel,
+                fs=label_fs, fill=axis_color, family=self.font_body, math_family=self.font_math,
+                anchor="middle", owner=owner, elem_id=f"{aid}-xlbl",
+            )
+        if ylabel:
+            append_rich_text(
+                self.layer_text, x - tick_pad_y - (label_fs * 1.5 if yticks else 8.0), y + h / 2.0, ylabel,
+                fs=label_fs, fill=axis_color, family=self.font_body, math_family=self.font_math,
+                anchor="middle", rotate=-90.0, owner=owner, elem_id=f"{aid}-ylbl",
+            )
+
+        self.boxes[aid] = BBox(x, y, w, h)
+        return ax
+
+    def plot_line(
+        self,
+        ax: AxesBox,
+        xs: Sequence[float],
+        ys: Sequence[float],
+        *,
+        color: str = PAL["navy_mid"],
+        width: float = 2.8,
+        dash: Optional[str] = None,
+        step: bool = False,
+        smooth: bool = False,
+        halo_color: Optional[str] = None,
+        halo_width: Optional[float] = None,
+        markers: Optional[Literal["circle", "dot"]] = None,
+        marker_r: float = 3.6,
+        marker_fill: str = "#FFFFFF",
+        marker_step: int = 1,
+        clip: bool = False,
+        layer: Literal["bg", "edges"] = "edges",
+    ) -> ET.Element:
+        """Plot a 2D curve inside ``ax`` (supports step, smooth cubic, white halo, markers)."""
+        if len(xs) != len(ys) or len(xs) < 2:
+            raise ValueError("plot_line requires equal-length xs and ys with at least 2 points")
+        pts = [ax.map(xv, yv) for xv, yv in zip(xs, ys)]
+        draw_pts = (
+            [pts[0]] + [p for a, b in zip(pts, pts[1:]) for p in ((b[0], a[1]), b)]
+            if step else pts
+        )
+        host = self.layer_edges if layer == "edges" else self.layer_bg
+        clip_url = self.add_clip_rect(ax.x - 1.0, ax.y - 1.0, ax.w + 2.0, ax.h + 2.0) if clip else None
+
+        def _emit(stroke_col: str, stroke_w: float, stroke_dash: Optional[str]) -> ET.Element:
+            if smooth and not step and len(draw_pts) >= 3:
+                attrs: Dict[str, str] = {
+                    "d": cubic_path(draw_pts, closed=False),
+                    "fill": "none", "stroke": stroke_col,
+                    "stroke-width": svg_number(stroke_w),
+                    "stroke-linejoin": "round", "stroke-linecap": "round",
+                }
+                if stroke_dash:
+                    attrs["stroke-dasharray"] = stroke_dash
+                if clip_url:
+                    attrs["clip-path"] = clip_url
+                return ET.SubElement(host, f"{{{SVG_NS}}}path", attrs)
+            attrs = {
+                "points": fmt_pts(draw_pts),
+                "fill": "none", "stroke": stroke_col,
+                "stroke-width": svg_number(stroke_w),
+                "stroke-linejoin": "round",
+            }
+            if stroke_dash:
+                attrs["stroke-dasharray"] = stroke_dash
+            if clip_url:
+                attrs["clip-path"] = clip_url
+            return ET.SubElement(host, f"{{{SVG_NS}}}polyline", attrs)
+
+        if halo_color:
+            _emit(halo_color, halo_width if halo_width is not None else width + 3.2, None)
+        el = _emit(color, width, dash)
+
+        if markers:
+            step_k = max(1, int(marker_step))
+            m_fill = color if markers == "dot" else marker_fill
+            for px, py in pts[::step_k]:
+                sub_element(
+                    host, "circle",
+                    cx=svg_number(px), cy=svg_number(py), r=svg_number(marker_r),
+                    fill=m_fill, stroke=color, stroke_width="2.0",
+                )
+        return el
+
+    def plot_band(
+        self,
+        ax: AxesBox,
+        xs: Sequence[float],
+        y_lo: Sequence[float],
+        y_hi: Sequence[float],
+        *,
+        fill: str = "#B6DADB",
+        opacity: float = 0.65,
+        stroke: str = "none",
+        stroke_width: float = 0.0,
+        clip: bool = False,
+        layer: Literal["bg", "edges"] = "bg",
+    ) -> ET.Element:
+        """Plot a shaded confidence / uncertainty band between ``y_lo`` and ``y_hi``."""
+        if not (len(xs) == len(y_lo) == len(y_hi)) or len(xs) < 2:
+            raise ValueError("plot_band requires equal-length xs, y_lo, y_hi with >= 2 points")
+        upper = [ax.map(xv, yv) for xv, yv in zip(xs, y_hi)]
+        lower = [ax.map(xv, yv) for xv, yv in zip(reversed(xs), reversed(y_lo))]
+        host = self.layer_bg if layer == "bg" else self.layer_edges
+        attrs: Dict[str, str] = {
+            "points": fmt_pts(upper + lower),
+            "fill": fill,
+            "fill-opacity": svg_number(opacity),
+            "stroke": stroke,
+        }
+        if stroke != "none" and stroke_width > 0:
+            attrs["stroke-width"] = svg_number(stroke_width)
+        if clip:
+            attrs["clip-path"] = self.add_clip_rect(ax.x, ax.y, ax.w, ax.h)
+        return ET.SubElement(host, f"{{{SVG_NS}}}polygon", attrs)
+
+    def colorbar(
+        self,
+        cid: str,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        colors: Union[Sequence[str], Callable[[float], str]],
+        *,
+        n_steps: int = 60,
+        vmin_label: str = "",
+        vmax_label: str = "",
+        center_tick: bool = False,
+        title: str = "",
+        label_pos: Literal["below", "sides", "above"] = "below",
+        fs: float = 20.0,
+        vmin_color: str = PAL["ink"],
+        vmax_color: str = PAL["ink"],
+        title_color: str = PAL["ink"],
+        border_color: str = "none",
+        border_lw: float = 1.2,
+        owner: Optional[str] = None,
+    ) -> BBox:
+        """Render a crisp vector horizontal colorbar (safe in PDF and draw.io)."""
+        if w <= 0 or h <= 0:
+            raise ValueError(f"colorbar({cid!r}) requires positive w and h")
+        if callable(colors):
+            n = max(2, int(n_steps))
+            ramp = [colors(j / (n - 1)) for j in range(n)]
+        else:
+            ramp = list(colors)
+            if len(ramp) < 2:
+                raise ValueError("colorbar requires at least 2 colors")
+        step_w = w / len(ramp)
+        for j, col in enumerate(ramp):
+            seg_w = step_w + (0.35 if j + 1 < len(ramp) else 0.0)
+            sub_element(
+                self.layer_bg, "rect",
+                x=svg_number(x + j * step_w), y=svg_number(y),
+                width=svg_number(seg_w), height=svg_number(h),
+                fill=col, stroke="none",
+            )
+        if border_color != "none" and border_lw > 0:
+            sub_element(
+                self.layer_bg, "rect",
+                x=svg_number(x), y=svg_number(y), width=svg_number(w), height=svg_number(h),
+                fill="none", stroke=border_color, stroke_width=svg_number(border_lw),
+            )
+        if center_tick:
+            cx = x + w / 2.0
+            sub_element(
+                self.layer_edges, "line",
+                x1=svg_number(cx), y1=svg_number(y - 5.0),
+                x2=svg_number(cx), y2=svg_number(y + h + 5.0),
+                stroke=PAL["ink"], stroke_width="1.5",
+            )
+
+        if label_pos == "sides":
+            cy = y + h / 2.0
+            if vmin_label:
+                append_rich_text(
+                    self.layer_text, x - 12.0, cy, vmin_label,
+                    fs=fs, fill=vmin_color, family=self.font_body, math_family=self.font_math,
+                    anchor="end", owner=owner, elem_id=f"{cid}-vmin",
+                )
+            if vmax_label:
+                append_rich_text(
+                    self.layer_text, x + w + 12.0, cy, vmax_label,
+                    fs=fs, fill=vmax_color, family=self.font_body, math_family=self.font_math,
+                    anchor="start", owner=owner, elem_id=f"{cid}-vmax",
+                )
+            if title:
+                append_rich_text(
+                    self.layer_text, x + w / 2.0, y - 16.0, title,
+                    fs=fs, fill=title_color, family=self.font_body, math_family=self.font_math,
+                    anchor="middle", owner=owner, elem_id=f"{cid}-title",
+                )
+        else:
+            ly = (y + h + fs * 0.95) if label_pos == "below" else (y - fs * 0.85)
+            if vmin_label:
+                append_rich_text(
+                    self.layer_text, x, ly, vmin_label,
+                    fs=fs, fill=vmin_color, family=self.font_body, math_family=self.font_math,
+                    anchor="start", owner=owner, elem_id=f"{cid}-vmin",
+                )
+            if vmax_label:
+                append_rich_text(
+                    self.layer_text, x + w, ly, vmax_label,
+                    fs=fs, fill=vmax_color, family=self.font_body, math_family=self.font_math,
+                    anchor="end", owner=owner, elem_id=f"{cid}-vmax",
+                )
+            if title:
+                append_rich_text(
+                    self.layer_text, x + w / 2.0, ly, title,
+                    fs=fs, fill=title_color, family=self.font_body, math_family=self.font_math,
+                    anchor="middle", owner=owner, elem_id=f"{cid}-title",
+                )
+
+        bbox = BBox(x, y, w, h)
+        self.boxes[cid] = bbox
+        return bbox
+
+    def scale_bar(
+        self,
+        sid: str,
+        x: float,
+        y: float,
+        length_px: float,
+        label: str = "",
+        *,
+        bar_color: str = PAL["ink"],
+        halo_color: Optional[str] = "#FFFFFF",
+        lw: float = 2.2,
+        halo_lw: float = 4.4,
+        end_ticks: float = 0.0,
+        label_pos: Literal["above", "below", "right"] = "above",
+        label_fs: float = 19.0,
+        label_color: Optional[str] = None,
+        owner: Optional[str] = None,
+    ) -> BBox:
+        """Draw a high-contrast physical scale bar with optional halo and label."""
+        if length_px <= 0:
+            raise ValueError(f"scale_bar({sid!r}) requires positive length_px")
+        if halo_color:
+            sub_element(
+                self.layer_edges, "line",
+                x1=svg_number(x - 1.0), y1=svg_number(y),
+                x2=svg_number(x + length_px + 1.0), y2=svg_number(y),
+                stroke=halo_color, stroke_width=svg_number(halo_lw), stroke_linecap="butt",
+            )
+        sub_element(
+            self.layer_edges, "line",
+            x1=svg_number(x), y1=svg_number(y),
+            x2=svg_number(x + length_px), y2=svg_number(y),
+            stroke=bar_color, stroke_width=svg_number(lw), stroke_linecap="butt",
+        )
+        if end_ticks > 0:
+            ht = end_ticks / 2.0
+            for tx in (x, x + length_px):
+                sub_element(
+                    self.layer_edges, "line",
+                    x1=svg_number(tx), y1=svg_number(y - ht),
+                    x2=svg_number(tx), y2=svg_number(y + ht),
+                    stroke=bar_color, stroke_width=svg_number(max(1.4, lw * 0.8)),
+                )
+        if label:
+            lc = label_color or bar_color
+            if label_pos == "right":
+                lx, ly, anch = x + length_px + 10.0, y, "start"
+            elif label_pos == "below":
+                lx, ly, anch = x + length_px / 2.0, y + label_fs * 0.85, "middle"
+            else:
+                lx, ly, anch = x + length_px / 2.0, y - label_fs * 0.80, "middle"
+            append_rich_text(
+                self.layer_text, lx, ly, label,
+                fs=label_fs, fill=lc, family=self.font_body, math_family=self.font_math,
+                anchor=anch, owner=owner, elem_id=f"{sid}-lbl",
+            )
+        bbox = BBox(x, y - max(lw, end_ticks) / 2.0, length_px, max(lw, end_ticks))
+        self.boxes[sid] = bbox
+        return bbox
+
+    def legend_row(
+        self,
+        lid: str,
+        x: float,
+        y: float,
+        items: Sequence[Dict[str, Any]],
+        *,
+        gap: float = 28.0,
+        fs: float = 20.0,
+        text_color: str = PAL["ink"],
+        swatch_w: float = 34.0,
+        owner: Optional[str] = None,
+    ) -> BBox:
+        """Render a horizontal legend row with consistent swatch alignment.
+
+        Each item dict supports:
+          - ``label`` (required str)
+          - ``kind``: ``"line"`` (default), ``"dot"``, ``"ring"``, ``"box"``, ``"line_marker"``, ``"triangle"``
+          - ``color`` (stroke/accent), ``fill`` (optional), ``dash`` (optional), ``lw`` (optional),
+            ``r`` (optional radius), ``text_color`` (optional override).
+        """
+        if not items:
+            raise ValueError(f"legend_row({lid!r}) requires at least one item")
+        cur_x = float(x)
+        for idx, item in enumerate(items):
+            kind = str(item.get("kind", "line"))
+            col = str(item.get("color", PAL["ink"]))
+            fill = str(item.get("fill", "#FFFFFF"))
+            dash = item.get("dash")
+            lw = float(item.get("lw", 2.8))
+            r = float(item.get("r", 5.5))
+            lbl = str(item["label"])
+            tcol = str(item.get("text_color", text_color))
+
+            if kind == "line":
+                sub_element(
+                    self.layer_edges, "line",
+                    x1=svg_number(cur_x), y1=svg_number(y),
+                    x2=svg_number(cur_x + swatch_w), y2=svg_number(y),
+                    stroke=col, stroke_width=svg_number(lw),
+                    stroke_dasharray=dash if dash else None,
+                )
+                cur_x += swatch_w + 10.0
+            elif kind == "line_marker":
+                sub_element(
+                    self.layer_edges, "line",
+                    x1=svg_number(cur_x), y1=svg_number(y),
+                    x2=svg_number(cur_x + swatch_w), y2=svg_number(y),
+                    stroke=col, stroke_width=svg_number(lw),
+                    stroke_dasharray=dash if dash else None,
+                )
+                sub_element(
+                    self.layer_edges, "circle",
+                    cx=svg_number(cur_x + swatch_w), cy=svg_number(y), r=svg_number(r),
+                    fill=fill, stroke=col, stroke_width="2.4",
+                )
+                cur_x += swatch_w + r + 10.0
+            elif kind in ("dot", "ring"):
+                cx = cur_x + r
+                sub_element(
+                    self.layer_edges, "circle",
+                    cx=svg_number(cx), cy=svg_number(y), r=svg_number(r),
+                    fill=col if kind == "dot" else fill,
+                    stroke=col, stroke_width=svg_number(2.4 if kind == "ring" else 1.5),
+                )
+                cur_x += 2.0 * r + 10.0
+            elif kind == "box":
+                bw = float(item.get("w", 24.0))
+                bh = float(item.get("h", 17.0))
+                sub_element(
+                    self.layer_bg, "rect",
+                    x=svg_number(cur_x), y=svg_number(y - bh / 2.0),
+                    width=svg_number(bw), height=svg_number(bh),
+                    fill=fill, stroke=col, stroke_width=svg_number(float(item.get("lw", 1.6))),
+                    stroke_dasharray=dash if dash else None,
+                )
+                cur_x += bw + 10.0
+            elif kind == "triangle":
+                pts = [(cur_x, y + 7.0), (cur_x + 8.0, y - 7.0), (cur_x + 16.0, y + 7.0)]
+                sub_element(
+                    self.layer_edges, "polygon",
+                    points=fmt_pts(pts), fill=fill if fill != "#FFFFFF" else col,
+                    stroke=col, stroke_width="1.5",
+                )
+                cur_x += 24.0
+            else:
+                raise ValueError(f"Unsupported legend item kind: {kind!r}")
+
+            append_rich_text(
+                self.layer_text, cur_x, y, lbl,
+                fs=fs, fill=tcol, family=self.font_body, math_family=self.font_math,
+                anchor="start", owner=owner, elem_id=f"{lid}-{idx}",
+            )
+            cur_x += estimate_text_width(lbl, fs) + (gap if idx + 1 < len(items) else 0.0)
+
+        bbox = BBox(float(x), float(y) - fs * 0.6, max(1.0, cur_x - float(x)), fs * 1.2)
+        self.boxes[lid] = bbox
+        return bbox
+
+    def callout_leader(
+        self,
+        cid: str,
+        anchor_xy: Tuple[float, float],
+        elbow_xy: Tuple[float, float],
+        end_xy: Optional[Tuple[float, float]] = None,
+        text: str = "",
+        *,
+        color: str = PAL["ink"],
+        lw: float = 1.8,
+        dash: Optional[str] = None,
+        dot_r: float = 0.0,
+        text_fs: float = 20.0,
+        text_color: Optional[str] = None,
+        text_bold: bool = False,
+        text_anchor: str = "start",
+        text_dx: float = 10.0,
+        text_dy: float = 0.0,
+        owner: Optional[str] = None,
+    ) -> ET.Element:
+        """Draw a crisp bent scientific callout leader with optional dot and label."""
+        pts = [anchor_xy, elbow_xy] + ([end_xy] if end_xy is not None else [])
+        el = sub_element(
+            self.layer_edges, "polyline",
+            id=cid, points=fmt_pts(pts), fill="none", stroke=color,
+            stroke_width=svg_number(lw), stroke_linejoin="round",
+            stroke_dasharray=dash if dash else None,
+        )
+        if dot_r > 0:
+            sub_element(
+                self.layer_edges, "circle",
+                cx=svg_number(anchor_xy[0]), cy=svg_number(anchor_xy[1]),
+                r=svg_number(dot_r), fill=color, stroke="#FFFFFF", stroke_width="1.2",
+            )
+        if text:
+            tip = pts[-1]
+            append_rich_text(
+                self.layer_text, tip[0] + text_dx, tip[1] + text_dy, text,
+                fs=text_fs, fill=text_color or color,
+                family=self.font_title if text_bold else self.font_body,
+                math_family=self.font_math, bold=text_bold, anchor=text_anchor,
+                owner=owner, elem_id=f"{cid}-lbl",
+            )
+        return el
+
+    def matrix_heatmap(
+        self,
+        mid: str,
+        x: float,
+        y: float,
+        matrix: Sequence[Sequence[float]],
+        *,
+        cell_w: float = 24.0,
+        cell_h: float = 24.0,
+        color_fn: Optional[Callable[[float], str]] = None,
+        vmin: Optional[float] = None,
+        vmax: Optional[float] = None,
+        border_color: str = PAL["ink"],
+        border_lw: float = 1.8,
+        cell_gap: float = 0.8,
+        bg: str = "#FFFFFF",
+        title: str = "",
+        title_pos: Literal["top", "bottom"] = "top",
+        title_fs: float = 22.0,
+        owner: Optional[str] = None,
+    ) -> BBox:
+        """Render a 2D numeric matrix as crisp vector cells with optional diverging colormap."""
+        rows = [list(r) for r in matrix]
+        if not rows or not rows[0]:
+            raise ValueError(f"matrix_heatmap({mid!r}) requires a non-empty 2D matrix")
+        n_rows, n_cols = len(rows), len(rows[0])
+        if any(len(r) != n_cols for r in rows):
+            raise ValueError(f"matrix_heatmap({mid!r}) requires rectangular rows")
+
+        flat = [float(v) for r in rows for v in r]
+        lo = float(vmin) if vmin is not None else min(flat)
+        hi = float(vmax) if vmax is not None else max(flat)
+        span = max(1e-9, hi - lo)
+        half_abs = max(1e-9, max(abs(lo), abs(hi)))
+
+        def _default_diverging(val: float) -> str:
+            t = min(1.0, abs(val) / half_abs)
+            s_rgb = (249.0, 248.0, 239.0)
+            e_rgb = (22.0, 85.0, 147.0) if val < 0 else (180.0, 68.0, 20.0)
+            rgb = [int(round(a + (b - a) * t)) for a, b in zip(s_rgb, e_rgb)]
+            return f"#{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+
+        def _default_sequential(val: float) -> str:
+            t = max(0.0, min(1.0, (val - lo) / span))
+            s_rgb = (241.0, 248.0, 252.0)
+            e_rgb = (21.0, 86.0, 154.0)
+            rgb = [int(round(a + (b - a) * t)) for a, b in zip(s_rgb, e_rgb)]
+            return f"#{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+
+        mapper = color_fn or (_default_diverging if lo < 0 < hi else _default_sequential)
+        total_w, total_h = n_cols * cell_w, n_rows * cell_h
+        sub_element(
+            self.layer_bg, "rect",
+            x=svg_number(x - 1.0), y=svg_number(y - 1.0),
+            width=svg_number(total_w + 2.0), height=svg_number(total_h + 2.0),
+            fill=bg, stroke=border_color, stroke_width=svg_number(border_lw),
+        )
+        half_gap = cell_gap / 2.0
+        for r_i, row in enumerate(rows):
+            for c_i, val in enumerate(row):
+                sub_element(
+                    self.layer_bg, "rect",
+                    x=svg_number(x + c_i * cell_w + half_gap),
+                    y=svg_number(y + r_i * cell_h + half_gap),
+                    width=svg_number(max(0.5, cell_w - cell_gap)),
+                    height=svg_number(max(0.5, cell_h - cell_gap)),
+                    fill=mapper(float(val)), stroke="none",
+                )
+        if title:
+            ty = (y - 18.0) if title_pos == "top" else (y + total_h + 22.0)
+            append_rich_text(
+                self.layer_text, x + total_w / 2.0, ty, title,
+                fs=title_fs, fill=PAL["ink"], family=self.font_body, math_family=self.font_math,
+                anchor="middle", owner=owner, elem_id=f"{mid}-title",
+            )
+        bbox = BBox(float(x), float(y), total_w, total_h)
+        self.boxes[mid] = bbox
+        return bbox
 
     def to_svg(self) -> str:
         return serialize(self.root)

@@ -220,7 +220,7 @@ class VisualTests(unittest.TestCase):
         self.assertEqual(out["status"], "BLOCK")
 
     def test_final_review_requires_actual_inspection_and_exact_pdf(self):
-        pdf = self.make()
+        pdf = self.make(body="(a); (b); (c); (d) Input and response")
         with self.assertRaises(ValueError):
             vr.audit(pdf, "scene", final=True)
         self.plan["pdf_sha256"] = vr.digest(pdf)
@@ -228,7 +228,7 @@ class VisualTests(unittest.TestCase):
         self.plan["inspection"] = dict.fromkeys(vr.CHECKS, True)
         self.plan["inspection"]["observation"] = "Test fixture. Verified labels and input."
         self.assertEqual(vr.audit(pdf, "scene", plan=self.save(), final=True)["status"], "CHECKS_CLEAR")
-        self.assertIn("inspection_stale", codes(vr.audit(self.make("second", body="Changes"), "scene",
+        self.assertIn("inspection_stale", codes(vr.audit(self.make("second", body="(a); (b); (c); (d) Changes"), "scene",
                                                        plan=self.save(), final=True)))
         self.plan["inspection"]["science"] = False
         self.assertEqual(vr.audit(pdf, "scene", plan=self.save(), final=True)["status"], "BLOCK")

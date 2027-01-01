@@ -36,7 +36,7 @@ jobs:
 
       - name: Check reference capture, all panel plans and numerical cases
         run: |
-          python "$SKILL/scripts/figure_cli.py" --version | grep -F "v1.2"
+          python "$SKILL/scripts/figure_cli.py" --version | grep -F "v1.3"
           python "$SKILL/scripts/figure_cli.py" learn-style --input "$SKILL/examples/data/camera.png" --profile evidence --output /tmp/style.json
           for demo in scene control evidence lora; do
             python "$SKILL/scripts/figure_cli.py" check-plan --plan "$SKILL/examples/${demo}_plan.json" --output "/tmp/$demo.json"

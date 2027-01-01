@@ -17,7 +17,11 @@ Subcommands (all write structured outputs to ``--output`` and keep stdout concis
   - gate-export   : Run builder script through Figo 22-check Hard Gate (or standalone fallback),
                     export SVG + draw.io + exact-width lossless PDF + 300 DPI PNG + QA JSON.
   - preflight-pdf : Audit a figure PDF or compiled manuscript PDF via PyMuPDF.
-  - contact-sheet : Render PDFs/PNGs into a high-resolution multi-column visual review sheet.
+  - contact-sheet : Render PDFs/PNGs into a high-resolution multi-column visual review sheet
+                    (with optional --grayscale, --hide-text, --annotate, --side-by-side proofs).
+  - bundle-svg    : Pack local assets & fonts in an SVG into a self-contained base64 SVG.
+  - repair-drawio : Repair Figo draw.io exports (paper-extent, HTML math, CJK fonts, SVG padding)
+                    and optionally run rendered label visibility verification.
   - review-figures: Compare figure PDFs, manuscript, SVG placements and evidence records.
   - learn-style   : Extract compact reference composition measurements.
   - check-plan    : Inspect panel choices, evidence records and declared visual roles.
@@ -45,7 +49,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pymupdf
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -53,6 +57,7 @@ REFERENCES_DIR = SKILL_ROOT / "references"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import export_utils
 import visual_review
 from review_figures import (
     SKILL_VERSION, digest, evidence_gaps, for_figure, targets, title_conflict, run as review_figures,
@@ -170,7 +175,13 @@ def load_venue_preset(venue: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # PDF Scaling & PyMuPDF Publication Preflight
 # ---------------------------------------------------------------------------
-def scale_pdf_to_width_mm(src_pdf: Path, dst_pdf: Path, target_width_mm: float) -> None:
+def scale_pdf_to_width_mm(
+    src_pdf: Path,
+    dst_pdf: Path,
+    target_width_mm: float,
+    *,
+    pdf_version: str = "1.5",
+) -> str:
     target_w_pt = float(target_width_mm) / 25.4 * 72.0
     dst_pdf.parent.mkdir(parents=True, exist_ok=True)
     with pymupdf.open(src_pdf) as src:
@@ -179,8 +190,9 @@ def scale_pdf_to_width_mm(src_pdf: Path, dst_pdf: Path, target_width_mm: float) 
         dst = pymupdf.open()
         dp = dst.new_page(width=target_w_pt, height=float(sp.rect.height) * scale)
         dp.show_pdf_page(dp.rect, src, 0)
-        dst.save(dst_pdf, garbage=4, deflate=True)
+        written_ver = export_utils.save_pdf_compat(dst, dst_pdf, pdf_version=pdf_version)
         dst.close()
+    return written_ver
 
 
 def audit_pdf(
@@ -190,11 +202,19 @@ def audit_pdf(
     min_cjk_pt: float = 7.0,
     max_image_share: float = 0.35,
     min_latin_pt: float = 0.0,
+    min_script_pt: Optional[float] = None,
+    max_pdf_version: Optional[str] = None,
 ) -> Dict[str, Any]:
     if not 0 < max_image_share <= 1 or any(not math.isfinite(v) or v < 0 for v in (min_cjk_pt, min_latin_pt)):
         raise ValueError("Invalid image share or font threshold")
+    if min_script_pt is not None and (not math.isfinite(min_script_pt) or min_script_pt < 0):
+        raise ValueError("Invalid script font threshold")
     if target_width_mm is not None and (not math.isfinite(target_width_mm) or target_width_mm <= 0):
         raise ValueError("Invalid target width")
+    if max_pdf_version is not None:
+        export_utils.parse_pdf_version(max_pdf_version)
+
+    pdf_ver = export_utils.pdf_version_of(pdf_path)
     with pymupdf.open(pdf_path) as doc:
         n_pages = len(doc)
         first = doc[0]
@@ -208,6 +228,8 @@ def audit_pdf(
         min_cjk = 999.0
         min_latin = 999.0
         latin_letters = 999.0
+        latin_body = 999.0
+        latin_script = 999.0
         max_img_share = 0.0
         total_rasters = 0
 
@@ -226,25 +248,91 @@ def audit_pdf(
                     max_img_share = max(max_img_share, share)
 
             page_tofu = 0
+            page_spans: List[Dict[str, Any]] = []
             for blk in page.get_text("dict").get("blocks", []):
                 for ln in blk.get("lines", []):
-                    for sp in ln.get("spans", []):
+                    non_empty = [sp for sp in ln.get("spans", []) if sp.get("text", "").strip()]
+                    if not non_empty:
+                        continue
+                    line_max_sz = max(float(sp.get("size", 0.0)) for sp in non_empty)
+                    main_ys = [
+                        float(sp["origin"][1])
+                        for sp in non_empty
+                        if float(sp.get("size", 0.0)) >= 0.92 * line_max_sz and "origin" in sp
+                    ]
+                    base_y = float(np.median(main_ys)) if main_ys else None
+                    for sp in non_empty:
                         txt = sp.get("text", "").strip()
-                        if not txt:
-                            continue
                         font = str(sp.get("font", ""))
                         sz = float(sp.get("size", 999.0))
-                        if any("\u4e00" <= ch <= "\u9fff" for ch in txt):
-                            min_cjk = min(min_cjk, sz)
-                        else:
-                            min_latin = min(min_latin, sz)
-                        if any(ch.isascii() and ch.isalpha() for ch in txt):
-                            latin_letters = min(latin_letters, sz)
-                        for ch in txt:
-                            if ch in ("\ufffd", "\u25a1", "\u25a0"):
-                                page_tofu += 1
-                            elif ch == "\u00a4" and "txsys" not in font.lower():
-                                page_tofu += 1
+                        origin_y = float(sp["origin"][1]) if "origin" in sp else None
+                        bbox = tuple(float(v) for v in sp["bbox"]) if "bbox" in sp else None
+                        same_line_script = (
+                            len(non_empty) > 1
+                            and sz <= 0.82 * line_max_sz
+                            and len(txt) <= 8
+                            and (
+                                base_y is None
+                                or origin_y is None
+                                or abs(origin_y - base_y) >= 0.06 * line_max_sz
+                            )
+                        )
+                        page_spans.append(
+                            {
+                                "txt": txt,
+                                "font": font,
+                                "sz": sz,
+                                "origin_y": origin_y,
+                                "bbox": bbox,
+                                "is_script": same_line_script,
+                            }
+                        )
+
+            # Detect scripts that PDF renderers (e.g. Chromium/LaTeX) split onto their own line
+            for i_sp, sp_rec in enumerate(page_spans):
+                if sp_rec["is_script"] or len(sp_rec["txt"]) > 8 or sp_rec["bbox"] is None or sp_rec["origin_y"] is None:
+                    continue
+                sx0, sy0, sx1, sy1 = sp_rec["bbox"]
+                sz = sp_rec["sz"]
+                oy = sp_rec["origin_y"]
+                for j_sp, other in enumerate(page_spans):
+                    if i_sp == j_sp or other["bbox"] is None or other["origin_y"] is None:
+                        continue
+                    osz = other["sz"]
+                    if sz > 0.82 * osz:
+                        continue
+                    ox0, oy0, ox1, oy1 = other["bbox"]
+                    dy = abs(oy - other["origin_y"])
+                    if not (0.06 * osz <= dy <= 0.85 * osz):
+                        continue
+                    if min(sy1, oy1) < max(sy0, oy0) - 0.35 * osz:
+                        continue
+                    near_right = (ox1 - 0.35 * osz) <= sx0 <= (ox1 + 0.85 * osz)
+                    near_left = (ox0 - 0.85 * osz) <= sx1 <= (ox0 + 0.35 * osz)
+                    if near_right or near_left:
+                        sp_rec["is_script"] = True
+                        break
+
+            for sp_rec in page_spans:
+                txt = sp_rec["txt"]
+                font = sp_rec["font"]
+                sz = sp_rec["sz"]
+                is_script = sp_rec["is_script"]
+                if any("\u4e00" <= ch <= "\u9fff" for ch in txt):
+                    min_cjk = min(min_cjk, sz)
+                else:
+                    min_latin = min(min_latin, sz)
+                if any(ch.isascii() and ch.isalpha() for ch in txt):
+                    latin_letters = min(latin_letters, sz)
+                    if is_script:
+                        latin_script = min(latin_script, sz)
+                    else:
+                        latin_body = min(latin_body, sz)
+                for ch in txt:
+                    if ch in ("\ufffd", "\u25a1", "\u25a0"):
+                        page_tofu += 1
+                    elif ch == "\u00a4" and "txsys" not in font.lower():
+                        page_tofu += 1
             if page_tofu > 0:
                 tofu_pages.append(pno)
                 tofu_total += page_tofu
@@ -253,6 +341,12 @@ def audit_pdf(
         min_cjk = 0.0
     if min_latin == 999.0:
         min_latin = 0.0
+
+    eff_script_pt = (
+        float(min_script_pt)
+        if min_script_pt is not None
+        else (round(0.65 * float(min_latin_pt), 2) if min_latin_pt > 0 else 0.0)
+    )
 
     issues: List[str] = []
     if target_width_mm is not None and abs(w_mm - float(target_width_mm)) > 0.1:
@@ -263,13 +357,23 @@ def audit_pdf(
         issues.append(f"tofu_chars={tofu_total} on pages {tofu_pages}")
     if min_cjk > 0.0 and min_cjk < float(min_cjk_pt):
         issues.append(f"min_cjk_pt={min_cjk:.2f} < {float(min_cjk_pt):.2f}")
-    if latin_letters != 999.0 and latin_letters < min_latin_pt:
-        issues.append(f"min_latin_letters_pt={latin_letters:.2f} < {min_latin_pt:.2f}")
+    if latin_body != 999.0 and latin_body < float(min_latin_pt):
+        issues.append(f"min_latin_body_pt={latin_body:.2f} < {float(min_latin_pt):.2f}")
+    if latin_script != 999.0 and eff_script_pt > 0 and latin_script < eff_script_pt:
+        issues.append(f"min_latin_script_pt={latin_script:.2f} < {eff_script_pt:.2f}")
     if n_pages == 1 and max_img_share > float(max_image_share):
         issues.append(f"max_image_area_share={max_img_share:.4f} > {float(max_image_share):.2f}")
+    if max_pdf_version is not None and pdf_ver != "unknown":
+        if export_utils.parse_pdf_version(pdf_ver) > export_utils.parse_pdf_version(max_pdf_version):
+            issues.append(f"pdf_version={pdf_ver} > max_pdf_version={max_pdf_version}")
 
+    latex_compat = (
+        pdf_ver != "unknown" and export_utils.parse_pdf_version(pdf_ver) <= (1, 5)
+    )
     return {
         "pdf_path": str(pdf_path.resolve()),
+        "pdf_version": pdf_ver,
+        "latex_pdf_compat": latex_compat,
         "pages": n_pages,
         "w_mm": w_mm,
         "h_mm": h_mm,
@@ -280,7 +384,10 @@ def audit_pdf(
         "min_pt_cjk": round(min_cjk, 2),
         "min_pt_latin": round(min_latin, 2),
         "min_latin_letters_pt": round(latin_letters, 2) if latin_letters != 999.0 else None,
-        "min_latin_required_pt": min_latin_pt,
+        "min_latin_body_pt": round(latin_body, 2) if latin_body != 999.0 else None,
+        "min_latin_script_pt": round(latin_script, 2) if latin_script != 999.0 else None,
+        "min_latin_required_pt": float(min_latin_pt),
+        "min_script_required_pt": eff_script_pt,
         "max_single_image_limit": max_image_share,
         "raster_images": total_rasters,
         "max_image_area_share": round(max_img_share, 4),
@@ -525,7 +632,10 @@ def _load_builder_func(script_path: Path, func_name: str):
 def asset_target(folder, spec):
     origin = getattr(spec, "origin", "generated")
     name = spec.dest_filename
-    if origin not in {"original", "measured", "generated", "simulation", "reused", "schematic", "photo", "cad"} or Path(name).name != name or name in {"", ".", ".."}:
+    allowed_origins = {
+        "original", "measured", "generated", "simulation", "reused", "schematic", "photo", "cad",
+    }
+    if origin not in allowed_origins or Path(name).name != name or name in {"", ".", ".."}:
         raise ValueError("Invalid visual asset destination")
     target = folder / "assets" / origin / name
     if not target.resolve().is_relative_to(folder.resolve()):
@@ -549,7 +659,7 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
     for previous in (args.baseline, args.reference, args.plan):
         if previous:
             src = Path(previous).resolve(strict=True)
-            for ext in (".pdf", ".svg", ".png", ".drawio"):
+            for ext in (".pdf", ".svg", ".standalone.svg", ".png", ".drawio"):
                 dest = Path(args.out_dir) / (args.fig_id + ext)
                 if dest.resolve() == src or (dest.exists() and src.samefile(dest)):
                     raise ValueError("Export to a new location. Keep the baseline and reference intact.")
@@ -581,6 +691,20 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
                     re_cmd.extend(["--width-mm", str(args.width_mm)])
                 if args.profile:
                     re_cmd.extend(["--profile", args.profile])
+                if getattr(args, "min_latin_pt", None) is not None:
+                    re_cmd.extend(["--min-latin-pt", str(args.min_latin_pt)])
+                if getattr(args, "min_script_pt", None) is not None:
+                    re_cmd.extend(["--min-script-pt", str(args.min_script_pt)])
+                if getattr(args, "max_image_share", None) is not None:
+                    re_cmd.extend(["--max-image-share", str(args.max_image_share)])
+                if getattr(args, "pdf_version", None):
+                    re_cmd.extend(["--pdf-version", str(args.pdf_version)])
+                if getattr(args, "embed_svg", False):
+                    re_cmd.append("--embed-svg")
+                if getattr(args, "no_repair_drawio", False):
+                    re_cmd.append("--no-repair-drawio")
+                if getattr(args, "check_drawio", False):
+                    re_cmd.append("--check-drawio")
                 for field in ("baseline", "reference", "plan"):
                     if getattr(args, field):
                         re_cmd.extend(["--"+field, str(Path(getattr(args, field)).resolve())])
@@ -590,13 +714,41 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
     preset = load_venue_preset(args.venue) if args.venue else {}
     width_mm = float(args.width_mm if args.width_mm is not None else preset.get("width_mm", 174.0))
     min_cjk_pt = float(preset.get("min_cjk_pt", 7.0))
-    max_img_share = float(preset.get("max_single_image_share", 0.35))
-    min_latin_pt = 0.0
+    pdf_version = str(getattr(args, "pdf_version", "1.5") or "1.5")
     if not math.isfinite(width_mm) or width_mm <= 0:
         raise ValueError("Invalid target width")
-    if args.profile:
-        max_img_share = visual_review.PROFILES[args.profile]["image_share"]
+
+    # Explicit CLI overrides take precedence; avoid silent surprise coupling by logging sources.
+    explicit_img = getattr(args, "max_image_share", None)
+    explicit_latin = getattr(args, "min_latin_pt", None)
+    explicit_script = getattr(args, "min_script_pt", None)
+    if explicit_img is not None:
+        max_img_share = float(explicit_img)
+        img_src = "cli"
+    elif args.profile:
+        max_img_share = float(visual_review.PROFILES[args.profile]["image_share"])
+        img_src = f"profile:{args.profile}"
+    else:
+        max_img_share = float(preset.get("max_single_image_share", 0.35))
+        img_src = f"venue:{args.venue or 'default'}"
+
+    if explicit_latin is not None:
+        min_latin_pt = float(explicit_latin)
+        latin_src = "cli"
+    elif args.profile:
         min_latin_pt = float(preset.get("min_latin_pt", 0.0))
+        latin_src = f"venue_via_profile:{args.venue or 'default'}"
+    else:
+        min_latin_pt = 0.0
+        latin_src = "legacy_off"
+
+    min_script_pt = float(explicit_script) if explicit_script is not None else None
+    thresholds_source = {
+        "max_image_share": img_src,
+        "min_latin_pt": latin_src,
+        "min_script_pt": "cli" if explicit_script is not None else ("0.65x_latin" if min_latin_pt > 0 else "off"),
+        "pdf_version": pdf_version,
+    }
 
     script_path = Path(args.script).resolve()
     out_dir = Path(args.out_dir).resolve()
@@ -688,7 +840,7 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
             pack.record_session(rec)
             deliver(pack, renderer, rec)
 
-        scale_pdf_to_width_mm(pack.figure_pdf_path, delivery_pdf, width_mm)
+        scale_pdf_to_width_mm(pack.figure_pdf_path, delivery_pdf, width_mm, pdf_version=pdf_version)
         shutil.copyfile(pack.source_path, delivery_svg)
         # Ship the two Figo serif faces referenced by the editable SVG together with their notice.
         from figo.fonts import faces
@@ -704,18 +856,50 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
         if placed_assets:
             for spec in placed_assets:
                 copy_visual(asset_target(pack.root, spec), asset_target(out_dir, spec))
+        drawio_repair_info: Optional[Dict[str, Any]] = None
+        drawio_vis_info: Optional[Dict[str, Any]] = None
         if pack.figure_drawio_path.is_file():
             shutil.copyfile(pack.figure_drawio_path, delivery_drawio)
+            if not getattr(args, "no_repair_drawio", False):
+                drawio_repair_info = export_utils.repair_drawio(delivery_svg, delivery_drawio)
+            if getattr(args, "check_drawio", False):
+                ref_png = pack.root / "exports" / "figure.png"
+                drawio_vis_info = export_utils.check_drawio_visibility(
+                    delivery_drawio,
+                    svg_path=delivery_svg,
+                    reference_png=ref_png if ref_png.is_file() else None,
+                )
         render_pdf_to_png(delivery_pdf, delivery_png, dpi=300)
-        pub_qa = audit_pdf(delivery_pdf, target_width_mm=width_mm, min_cjk_pt=min_cjk_pt, max_image_share=max_img_share,
-                           min_latin_pt=min_latin_pt)
+        max_pdf_ver = pdf_version if pdf_version.lower() != "auto" else None
+        pub_qa = audit_pdf(
+            delivery_pdf,
+            target_width_mm=width_mm,
+            min_cjk_pt=min_cjk_pt,
+            max_image_share=max_img_share,
+            min_latin_pt=min_latin_pt,
+            min_script_pt=min_script_pt,
+            max_pdf_version=max_pdf_ver,
+        )
 
+        drawio_vis_ok = not (
+            drawio_vis_info
+            and (
+                drawio_vis_info.get("empty_labels")
+                or drawio_vis_info.get("structural_issues")
+            )
+        )
+        raw_drawio_warnings = list(pack.result.get("drawio_warnings", []))
+        repaired_vis_clear = bool(
+            drawio_vis_info and drawio_vis_info.get("status") == "CHECKS_CLEAR"
+        )
+        effective_drawio_warnings = [] if repaired_vis_clear else raw_drawio_warnings
         result = {
             "mode": "figo_hard_gate",
             "fig_id": args.fig_id,
             "title": args.title,
             "venue": args.venue or "custom",
             "target_width_mm": width_mm,
+            "thresholds_source": thresholds_source,
             "figo_gate_passed": verdict_obj.passed,
             "figo_counts": verdict_obj.counts,
             "figo_findings": verdict_obj.findings,
@@ -723,7 +907,10 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
             "placed_assets": len(placed_assets),
             "placed_icons": len(placed_icons),
             "drawio_exported": delivery_drawio.is_file(),
-            "drawio_warnings": pack.result.get("drawio_warnings", []),
+            "drawio_warnings": effective_drawio_warnings,
+            "drawio_warnings_pre_repair": raw_drawio_warnings if repaired_vis_clear and raw_drawio_warnings else [],
+            "drawio_repair": drawio_repair_info,
+            "drawio_visibility": drawio_vis_info,
             "outputs": {
                 "svg": str(delivery_svg),
                 "pdf": str(delivery_pdf),
@@ -732,7 +919,7 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
             },
             "pub_qa": pub_qa,
         }
-        passed = bool(verdict_obj.passed and len(prov_issues) == 0 and pub_qa["pub_qa_pass"])
+        passed = bool(verdict_obj.passed and len(prov_issues) == 0 and pub_qa["pub_qa_pass"] and drawio_vis_ok)
     except ImportError:
         # Graceful standalone fallback when Figo is not installed
         delivery_svg.write_text(svg_src, encoding="utf-8")
@@ -745,11 +932,21 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
             "title": args.title,
             "venue": args.venue or "custom",
             "target_width_mm": width_mm,
-            "warning": "Figo (PaperHarness) not detected; exported standalone SVG only. Install Figo or pass --figo-root for 22-check Hard Gate, PDF, and draw.io export.",
+            "thresholds_source": thresholds_source,
+            "warning": (
+                "Figo (PaperHarness) not detected; exported standalone SVG only. "
+                "Install Figo or pass --figo-root for 22-check Hard Gate, PDF, and draw.io export."
+            ),
             "figo_gate_passed": None,
             "outputs": {"svg": str(delivery_svg), "pdf": None, "png": None, "drawio": None},
         }
         passed = True
+
+    if getattr(args, "embed_svg", False) and delivery_svg.is_file():
+        standalone_svg = out_dir / f"{args.fig_id}.standalone.svg"
+        bundle_info = export_utils.bundle_svg(delivery_svg, standalone_svg)
+        result["outputs"]["standalone_svg"] = str(standalone_svg)
+        result["standalone_bundle"] = bundle_info
 
     visual_rc = 0
     if args.profile:
@@ -757,8 +954,10 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
             result["visual_review"] = {"status": "NOT_RUN", "reason": "PDF unavailable"}
             visual_rc = 2
         else:
-            check = visual_review.audit(delivery_pdf, args.profile, width_mm, args.baseline,
-                                        args.reference, args.plan)
+            check = visual_review.audit(
+                delivery_pdf, args.profile, width_mm, args.baseline,
+                args.reference, args.plan, svg=delivery_svg,
+            )
             result["visual_review"] = check
             visual_rc = visual_review.RETURNS[check["status"]]
     result["asset_records"] = [
@@ -767,8 +966,13 @@ def cmd_gate_export(args: argparse.Namespace) -> int:
          "sha256": digest(asset_target(out_dir, spec))} for spec in placed_assets]
     result["skill_version"] = SKILL_VERSION
     result["review_required"] = True
+    has_drawio_vis_issue = bool(
+        result.get("drawio_visibility")
+        and result["drawio_visibility"].get("status") not in ("CHECKS_CLEAR", None)
+    )
     result["technical_status"] = ("NOT_RUN" if result["figo_gate_passed"] is None else
                                   "REVIEW" if not passed or result.get("drawio_warnings")
+                                  or has_drawio_vis_issue
                                   or result.get("figo_counts", {}).get("warning") else "CHECKS_CLEAR")
     out_json = Path(args.output)
     out_json.parent.mkdir(parents=True, exist_ok=True)
@@ -790,51 +994,164 @@ def cmd_preflight_pdf(args: argparse.Namespace) -> int:
         min_cjk_pt=args.min_cjk_pt,
         max_image_share=args.max_image_share,
         min_latin_pt=args.min_latin_pt,
+        min_script_pt=getattr(args, "min_script_pt", None),
+        max_pdf_version=getattr(args, "max_pdf_version", None),
     )
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(
         f"Preflight written to: {out.resolve()} | pass={report['pub_qa_pass']} "
-        f"{report['w_mm']}x{report['h_mm']}mm minCJK={report['min_pt_cjk']}pt tofu={report['tofu_chars']}"
+        f"{report['w_mm']}x{report['h_mm']}mm PDF-{report['pdf_version']} minCJK={report['min_pt_cjk']}pt tofu={report['tofu_chars']}"
     )
     return 0 if report["pub_qa_pass"] else 1
 
 
+def _render_input_image(p: Path, dpi: int, *, hide_text: bool = False, grayscale: bool = False) -> Image.Image:
+    if p.suffix.lower() == ".pdf":
+        if hide_text:
+            im = export_utils.render_pdf_without_text(p, dpi=dpi)
+        else:
+            with pymupdf.open(p) as doc:
+                pix = doc[0].get_pixmap(dpi=int(dpi), alpha=False)
+                im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+    else:
+        if hide_text:
+            print(f"Warning: --hide-text cannot strip baked pixels from raster image {p.name}", file=sys.stderr)
+        im = Image.open(p).convert("RGB")
+    if grayscale:
+        im = ImageOps.grayscale(im).convert("RGB")
+    return im
+
+
+def _load_label_font(size: int = 24, *, needs_cjk: bool = False) -> ImageFont.ImageFont:
+    if needs_cjk:
+        candidates = [
+            Path("C:/Windows/Fonts/msyh.ttc"),
+            Path("C:/Windows/Fonts/simhei.ttf"),
+            Path("C:/Windows/Fonts/simsun.ttc"),
+            Path("/System/Library/Fonts/PingFang.ttc"),
+            Path("/System/Library/Fonts/STHeiti Medium.ttc"),
+            Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+            Path("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
+        ]
+        for fp in candidates:
+            if fp.is_file():
+                try:
+                    return ImageFont.truetype(str(fp), size=size)
+                except OSError:
+                    continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
 def cmd_contact_sheet(args: argparse.Namespace) -> int:
-    imgs: List[Image.Image] = []
-    for raw in args.inputs:
+    grayscale = bool(getattr(args, "grayscale", False))
+    hide_text = bool(getattr(args, "hide_text", False))
+    side_by_side = bool(getattr(args, "side_by_side", False))
+    annotate = bool(getattr(args, "annotate", False)) or side_by_side or bool(getattr(args, "labels", None))
+    custom_labels = list(getattr(args, "labels", None) or [])
+
+    tiles: List[Tuple[str, Image.Image]] = []
+    for idx, raw in enumerate(args.inputs):
         p = Path(raw)
         if not p.is_file():
             print(f"Error: input not found: {p}", file=sys.stderr)
             return 1
-        if p.suffix.lower() == ".pdf":
-            with pymupdf.open(p) as doc:
-                pix = doc[0].get_pixmap(dpi=int(args.dpi), alpha=False)
-                imgs.append(Image.frombytes("RGB", [pix.width, pix.height], pix.samples))
+        base_lbl = custom_labels[idx] if idx < len(custom_labels) else p.name
+        if side_by_side and (grayscale or hide_text):
+            tiles.append((f"{base_lbl} [Original]", _render_input_image(p, int(args.dpi))))
+            if grayscale:
+                tiles.append((f"{base_lbl} [Grayscale]", _render_input_image(p, int(args.dpi), grayscale=True)))
+            if hide_text:
+                tiles.append((f"{base_lbl} [Labels Hidden]", _render_input_image(p, int(args.dpi), hide_text=True)))
         else:
-            imgs.append(Image.open(p).convert("RGB"))
+            mode_tags = [t for cond, t in ((grayscale, "Grayscale"), (hide_text, "Labels Hidden")) if cond]
+            suffix = f" [{' + '.join(mode_tags)}]" if mode_tags else ""
+            tiles.append((base_lbl + suffix, _render_input_image(p, int(args.dpi), hide_text=hide_text, grayscale=grayscale)))
 
-    cols = max(1, int(args.cols))
+    if side_by_side and (grayscale or hide_text) and args.cols is None:
+        cols = 1 + int(grayscale) + int(hide_text)
+    else:
+        cols = max(1, int(args.cols if args.cols is not None else len(tiles)))
+
     target_w = 1500
-    resized = [im.resize((target_w, int(im.height * target_w / im.width)), Image.Resampling.LANCZOS) for im in imgs]
+    header_h = 44 if annotate else 0
+    font = None
+    if annotate:
+        needs_cjk = any(any(ord(ch) > 127 for ch in lbl) for lbl, _ in tiles)
+        font = _load_label_font(24, needs_cjk=needs_cjk)
+    resized = [
+        (lbl, im.resize((target_w, max(1, int(im.height * target_w / im.width))), Image.Resampling.LANCZOS))
+        for lbl, im in tiles
+    ]
     rows = -(-len(resized) // cols)
     pad = 28
-    row_hs = [max(im.height for im in resized[r * cols : (r + 1) * cols]) for r in range(rows)]
+    row_hs = [max(im.height for _, im in resized[r * cols : (r + 1) * cols]) + header_h for r in range(rows)]
     sheet = Image.new("RGB", (cols * target_w + (cols + 1) * pad, sum(row_hs) + (rows + 1) * pad), (244, 246, 249))
+    draw = ImageDraw.Draw(sheet) if annotate else None
     y = pad
     for r in range(rows):
         x = pad
-        for im in resized[r * cols : (r + 1) * cols]:
-            sheet.paste(im, (x, y))
+        for lbl, im in resized[r * cols : (r + 1) * cols]:
+            if annotate and draw is not None:
+                draw.text((x + 4, y + 8), lbl[:90], fill=(17, 24, 39), font=font)
+            sheet.paste(im, (x, y + header_h))
             x += target_w + pad
         y += row_hs[r] + pad
 
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(str(out))
-    print(f"Contact sheet ({len(imgs)} figures @ {args.dpi} DPI) written to: {out.resolve()}")
+    print(f"Contact sheet ({len(tiles)} panels @ {args.dpi} DPI) written to: {out.resolve()}")
     return 0
+
+
+def cmd_bundle_svg(args: argparse.Namespace) -> int:
+    info = export_utils.bundle_svg(Path(args.svg), Path(args.dest))
+    info["skill_version"] = SKILL_VERSION
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(
+        f"Standalone SVG written to: {Path(args.dest).resolve()} "
+        f"(images={info['embedded_images']}, fonts={info['embedded_fonts']}) | Report: {out.resolve()}"
+    )
+    return 0
+
+
+def cmd_repair_drawio(args: argparse.Namespace) -> int:
+    src_svg = Path(args.svg).resolve()
+    src_drawio = Path(args.drawio).resolve()
+    dest = Path(args.dest).resolve()
+    if dest == src_drawio or (dest.exists() and dest.samefile(src_drawio)):
+        raise ValueError("Keep the input .drawio intact; choose a new --dest path")
+    repair_info = export_utils.repair_drawio(src_svg, src_drawio, dest)
+    result: Dict[str, Any] = {
+        "skill_version": SKILL_VERSION,
+        "repair": repair_info,
+    }
+    rc = 0
+    if args.check_visibility:
+        vis = export_utils.check_drawio_visibility(
+            dest,
+            svg_path=src_svg,
+            reference_png=Path(args.reference_png) if args.reference_png else None,
+            out_png=Path(args.out_png) if args.out_png else None,
+        )
+        result["visibility"] = vis
+        if vis.get("status") == "REVIEW":
+            rc = 2
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(
+        f"Repaired draw.io -> {dest} (math={repair_info.get('rich_math_fixed', 0)}, "
+        f"padded={repair_info.get('padded_svg_elements', 0)}) | Report: {out.resolve()}"
+    )
+    return rc
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -944,6 +1261,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--title", required=True, help="Human-readable figure title")
     p_exp.add_argument("--venue", default="cvpr_double", help="Preset from references/venue_presets.json")
     p_exp.add_argument("--width-mm", type=float, default=None, help="Override target PDF width in mm")
+    p_exp.add_argument("--min-latin-pt", type=float, default=None, help="Explicit body Latin font threshold (pt)")
+    p_exp.add_argument("--min-script-pt", type=float, default=None, help="Explicit sub/superscript Latin threshold (pt)")
+    p_exp.add_argument("--max-image-share", type=float, default=None, help="Explicit max single raster area share")
+    p_exp.add_argument("--pdf-version", default="1.5", help="Target PDF version for LaTeX compatibility (default 1.5, or auto)")
+    p_exp.add_argument("--embed-svg", action="store_true", help="Also write a self-contained base64-embedded .standalone.svg")
+    p_exp.add_argument("--no-repair-drawio", action="store_true", help="Skip draw.io math/font/padding post-processing")
+    p_exp.add_argument("--check-drawio", action="store_true", help="Run rendered draw.io label visibility check")
     p_exp.add_argument("--figo-root", default=None, help="Explicit Figo workspace root")
     p_exp.add_argument("--out-dir", required=True, help="Output directory for SVG/PDF/PNG/drawio")
     p_exp.add_argument("--output", required=True, help="Output QA JSON path")
@@ -956,17 +1280,40 @@ def build_parser() -> argparse.ArgumentParser:
     p_pre.add_argument("--pdf", required=True, help="Target PDF file path")
     p_pre.add_argument("--target-width-mm", type=float, default=None, help="Expected width in mm")
     p_pre.add_argument("--min-cjk-pt", type=float, default=7.0, help="Minimum allowed CJK font size (pt)")
-    p_pre.add_argument("--min-latin-pt", type=float, default=0., help="Minimum size of spans with Latin letters")
+    p_pre.add_argument("--min-latin-pt", type=float, default=0., help="Minimum body size of spans with Latin letters (pt)")
+    p_pre.add_argument("--min-script-pt", type=float, default=None, help="Minimum sub/superscript Latin size (pt)")
     p_pre.add_argument("--max-image-share", type=float, default=0.35, help="Max single raster image area share")
+    p_pre.add_argument("--max-pdf-version", default=None, help="Maximum PDF version allowed (e.g. 1.5 for XeTeX/pdfLaTeX)")
     p_pre.add_argument("--output", required=True, help="Output audit JSON path")
     p_pre.set_defaults(func_cb=cmd_preflight_pdf)
 
     p_cs = sub.add_parser("contact-sheet", help="Render PDFs/PNGs into a multi-column review sheet")
     p_cs.add_argument("--inputs", nargs="+", required=True, help="Input PDF or PNG paths")
     p_cs.add_argument("--dpi", type=int, default=300, help="Render DPI for PDF inputs (default 300)")
-    p_cs.add_argument("--cols", type=int, required=True, help="Columns in contact sheet")
+    p_cs.add_argument("--cols", type=int, default=None, help="Columns in contact sheet")
+    p_cs.add_argument("--grayscale", action="store_true", help="Render panels in grayscale for print/colorblind review")
+    p_cs.add_argument("--hide-text", action="store_true", help="Strip PDF text glyphs to verify label-hidden readability")
+    p_cs.add_argument("--side-by-side", action="store_true", help="Place original, grayscale and/or label-hidden views side-by-side")
+    p_cs.add_argument("--annotate", action="store_true", help="Add panel filename/mode headers above each tile")
+    p_cs.add_argument("--labels", action="append", help="Custom tile label (repeat per input)")
     p_cs.add_argument("--output", required=True, help="Output contact sheet PNG path")
     p_cs.set_defaults(func_cb=cmd_contact_sheet)
+
+    p_bun = sub.add_parser("bundle-svg", help="Embed local SVG assets and fonts as base64 into a standalone SVG")
+    p_bun.add_argument("--svg", required=True, help="Source linked SVG file")
+    p_bun.add_argument("--dest", required=True, help="New destination path for self-contained SVG")
+    p_bun.add_argument("--output", required=True, help="Output JSON verification report path")
+    p_bun.set_defaults(func_cb=cmd_bundle_svg)
+
+    p_dio = sub.add_parser("repair-drawio", help="Repair Figo draw.io export and optionally check rendered label visibility")
+    p_dio.add_argument("--svg", required=True, help="Source SVG corresponding to the draw.io file")
+    p_dio.add_argument("--drawio", required=True, help="Input uncompressed .drawio file")
+    p_dio.add_argument("--dest", required=True, help="New destination path for repaired .drawio")
+    p_dio.add_argument("--check-visibility", action="store_true", help="Render via Figo diagrams.net engine and audit visible label pixels")
+    p_dio.add_argument("--reference-png", default=None, help="Optional Figo PNG to compare residual visual differences")
+    p_dio.add_argument("--out-png", default=None, help="Optional PNG path to save the rendered repaired draw.io")
+    p_dio.add_argument("--output", required=True, help="Output JSON report path")
+    p_dio.set_defaults(func_cb=cmd_repair_drawio)
 
     p_review = sub.add_parser("review-figures", help="Check manuscript references, panels, resolution and asset evidence")
     p_review.add_argument("--spec", required=True, help="JSON review specification, paths relative to this file")
@@ -988,10 +1335,23 @@ def main() -> int:
     try:
         # A report or preview must never replace one of its source documents.
         out = Path(args.output).resolve()
-        inputs = [getattr(args, key, None) for key in ("input", "pdf", "script", "spec", "qa_json", "manifest", "baseline", "reference", "plan")]
+        input_keys = (
+            "input", "pdf", "script", "spec", "qa_json", "manifest",
+            "baseline", "reference", "plan", "svg", "drawio", "reference_png",
+        )
+        inputs = [getattr(args, key, None) for key in input_keys]
         inputs.extend(getattr(args, "inputs", []))
         if any(p and (Path(p).resolve() == out or (out.exists() and Path(p).exists() and out.samefile(p))) for p in inputs):
             raise ValueError("Output must differ from all inputs")
+        for extra_out_key in ("dest", "out_png"):
+            raw_extra = getattr(args, extra_out_key, None)
+            if raw_extra:
+                extra_out = Path(raw_extra).resolve()
+                if any(
+                    p and (Path(p).resolve() == extra_out or (extra_out.exists() and Path(p).exists() and extra_out.samefile(p)))
+                    for p in inputs
+                ):
+                    raise ValueError("Destination must differ from all inputs")
         if out.suffix.lower() in {".pdf", ".tex", ".py", ".svg", ".drawio"}:
             raise ValueError("Use a separate report or image path for --output")
         return int(args.func_cb(args))

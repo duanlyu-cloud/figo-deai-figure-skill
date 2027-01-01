@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import math
 from pathlib import Path
@@ -12,7 +13,7 @@ from xml.etree import ElementTree as ET
 import pymupdf
 from PIL import Image, UnidentifiedImageError
 
-SKILL_VERSION = "1.2"
+SKILL_VERSION = "1.3"
 
 
 def digest(path):
@@ -23,9 +24,103 @@ def compact(text):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
 
 
+# Shared evidence schema vocabulary bridging plan.json (visual_review) and crops.json (review_figures).
+MANIFEST_KINDS = frozenset({
+    "original", "generated", "measured", "measurement", "simulation", "computed",
+    "schematic", "architecture", "geometry", "reused", "paper", "photo", "cad", "logo",
+})
+KIND_TO_PLAN = {
+    "measured": "measurement",
+    "reused": "paper",
+    "schematic": "architecture",
+}
+
+
+def resolve_bool(item, *keys):
+    """Strict JSON boolean lookup across synonymous keys. Explicit False always wins."""
+    vals = [item.get(k) for k in keys if k in item]
+    if any(v is False for v in vals):
+        return False
+    if any(v is True for v in vals):
+        return True
+    return None
+
+
 EQ_NUMBER = re.compile(r"(?m)^[ \t]*\((\d+[a-z]?)\)[ \t]*$")
-EQ_REF = re.compile(r"(?:式|Eq(?:uation)?s?\.?)\((\d+[a-z]?)\)(?:[-–—~至]\((\d+[a-z]?)\))?", re.I)
-PANEL = re.compile(r"(?:^|[;:。.,、，])\(([a-z])\)")
+_EQ_LINE = re.compile(r"(?m)^(?P<prefix>.*?)\((?P<num>\d+[a-z]?)\)[ \t]*$")
+_EQ_REF_PREFIX = re.compile(
+    r"(?:式|图|表|第|参见|见|与|和|及|至|到|等|Eq(?:uation)?s?\.?|Fig(?:ure)?\.?|Table|Refs?\.?|"
+    r"et\s+al\.?|\b(?:and|or|to|through|see|in|of|by|step|item|case)\b|\)\s*[,;、])$",
+    re.I,
+)
+_INLINE_EQ_CUE = re.compile(r"[=≤≥≈≠∑∫→←↔∧∨±×÷∂∇\^_\}\]]")
+EQ_REF = re.compile(
+    r"(?:式|Eq(?:uation)?s?\.?)\((\d+[a-z]?)\)(?:(?:[-–—~至到]|to|through)(?:式|Eq(?:uation)?s?\.?)?\((\d+[a-z]?)\))?",
+    re.I,
+)
+PANEL = re.compile(r"(?:^|[;:。.,、，]|(?:图|Fig\.?|Figure)\d+)(?:\(([a-z])\)|\[([a-z])\])")
+_NATURE_LINE_PANEL = re.compile(r"^[ \t]*([a-h])(?:[ \t]*$|[ \t]{2,}\S|[ \t]+[A-Z\u3400-\u9fff])")
+_NATURE_CAP_PANEL = re.compile(
+    r"(?:^|(?:(?<!\b[A-Za-z])[.;]|\|)[ \t]+|[。；][ \t]*)([a-h])[,.：，:](?=[ \t]|[\u3400-\u9fff]|$)"
+)
+
+
+def _panel_letters(text):
+    return [m[1] or m[2] for m in PANEL.finditer(text)]
+
+
+def extract_figure_panels(raw):
+    """Extract subpanel letters from single-figure PDF text (supports (a), [a], and Nature-style a)."""
+    found = {ch for line in raw.splitlines() for ch in _panel_letters(compact(line))}
+    if found:
+        return sorted(found)
+    # Fallback for Nature-style standalone panel letters (requires sequential a, b...)
+    nature = set()
+    for line in raw.splitlines():
+        norm = unicodedata.normalize("NFKC", line)
+        m = _NATURE_LINE_PANEL.match(norm)
+        if m:
+            nature.add(m.group(1))
+    if len(nature) >= 2 and "a" in nature and "b" in nature:
+        return sorted(nature)
+    return []
+
+
+def extract_caption_panels(raw_caption, compact_caption):
+    """Extract expected subpanel letters from a figure caption."""
+    found = set(_panel_letters(compact_caption))
+    if found:
+        return sorted(found)
+    norm = unicodedata.normalize("NFKC", raw_caption)
+    nature = {m.group(1) for m in _NATURE_CAP_PANEL.finditer(norm)}
+    if len(nature) >= 2 and "a" in nature and "b" in nature:
+        return sorted(nature)
+    return []
+
+
+def _find_eq_numbers(text):
+    """Match standalone equation numbers and right-aligned inline equation numbers."""
+    hits = []
+    for m in _EQ_LINE.finditer(text):
+        num = m.group("num")
+        prefix = m.group("prefix")
+        if not prefix.strip():
+            hits.append((num, m.start(), m.end()))
+            continue
+        # Reject 4-digit publication years (e.g. "Smith et al. (2024)")
+        if num.isdigit() and 1900 <= int(num) <= 2099:
+            continue
+        # Inline equation number must be preceded by whitespace, not a citation/ref prefix,
+        # and have either wide spacing (>=2 spaces / tab) or mathematical notation on the line.
+        if prefix[-1] not in " \t":
+            continue
+        stripped = prefix.rstrip()
+        if _EQ_REF_PREFIX.search(stripped):
+            continue
+        has_wide_gap = bool(re.search(r"(?:[ \t]{2,}|\t)$", prefix))
+        if has_wide_gap or _INLINE_EQ_CUE.search(stripped):
+            hits.append((num, m.start(), m.end()))
+    return hits
 
 
 def resolve_equations(pages, anchors):
@@ -33,10 +128,10 @@ def resolve_equations(pages, anchors):
     candidates = []
     for page, raw in enumerate(pages, 1):
         text = unicodedata.normalize("NFKC", raw)
-        matches = list(EQ_NUMBER.finditer(text))
-        for i, m in enumerate(matches):
-            end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-            candidates.append((m[1], page, compact(text[m.end():end])[:160]))
+        matches = _find_eq_numbers(text)
+        for i, (num, _start, end_pos) in enumerate(matches):
+            next_start = matches[i + 1][1] if i + 1 < len(matches) else len(text)
+            candidates.append((num, page, compact(text[end_pos:next_start])[:160]))
     result = {}
     for key, phrase in anchors.items():
         if len(compact(phrase)) < 4:
@@ -91,21 +186,36 @@ def title_conflict(item):
 def evidence_gaps(item):
     """Use positive confirmations only. Missing or mistyped checks remain open."""
     required = ["claim", "sha256"]
-    checks = ["claim_supported"]
     kind = item.get("kind")
-    if kind not in ("original", "generated"):
+    needs_source = kind not in ("original", "generated")
+    if needs_source:
         required += ["attribution", "source_url", "source_panel", "source_title",
                      "resolved_title", "license", "credit", "changes"]
-        checks += ["source_checked", "reuse_checked"]
-    if kind in ("generated", "schematic", "simulation"):
+    if kind in ("generated", "schematic", "architecture", "simulation", "computed"):
         required.append("disclosure")
-    missing = [k for k in required if not isinstance(item.get(k), str) or not item[k].strip()]
-    missing.extend(k for k in checks if item.get(k) is not True)
+    field_aliases = {
+        "source_url": ("source_url", "source"),
+        "source_panel": ("source_panel", "panel"),
+        "license": ("license", "terms"),
+    }
+    missing = []
+    for k in required:
+        keys = field_aliases.get(k, (k,))
+        if not any(isinstance(item.get(ak), str) and item[ak].strip() for ak in keys):
+            missing.append(k)
+    if item.get("claim_supported") is not True:
+        missing.append("claim_supported")
+    if needs_source:
+        if resolve_bool(item, "source_checked", "verified") is not True:
+            missing.append("source_checked")
+        if resolve_bool(item, "reuse_checked", "rights_checked") is not True:
+            missing.append("reuse_checked")
     if not targets(item):
         missing.append("target_figures")
-    if kind not in ("original", "generated", "measured", "simulation", "schematic", "reused", "photo", "cad"):
+    if kind not in MANIFEST_KINDS:
         missing.append("kind")
-    if "license" in required and str(item.get("license")).lower().strip() in {
+    lic_val = item.get("license") or item.get("terms")
+    if "license" in required and str(lic_val).lower().strip() in {
         "open access", "arxiv", "unknown", "pending", "tbd", "none"
     }:
         missing.append("license")
@@ -156,7 +266,9 @@ def check_assets(svg, items, fig, issue, max_loss):
             issue("block", "asset_changed", name)
         if title_conflict(item):
             issue("block", "source_title_conflict", name)
-        if item.get("source_checked") is False or item.get("claim_supported") is False:
+        if (resolve_bool(item, "source_checked", "verified") is False
+                or resolve_bool(item, "reuse_checked", "rights_checked") is False
+                or item.get("claim_supported") is False):
             issue("block", "evidence_conflict", dict(name=name, claim=item.get("claim"),
                                                     review_note=item.get("review_note")))
         if targets(item) and fig not in targets(item):
@@ -171,10 +283,18 @@ def check_assets(svg, items, fig, issue, max_loss):
 
 
 def check_drawio(svg, drawio, issue):
-    """Flag visible rotation loss and suspicious math in plain, uncompressed mxGraph cells."""
-    cells = list(ET.parse(drawio).iter("mxCell"))
+    """Flag visible rotation loss and suspicious math in mxGraph cells (supports html=1 values)."""
+    root = ET.parse(drawio).getroot()
+    cells = list(root.iter("mxCell"))
     if not cells:
-        issue("review", "drawio_unverified", "No uncompressed mxCell elements")
+        try:
+            import export_utils
+            if export_utils._inflate_drawio_root(root) is not None:
+                cells = list(root.iter("mxCell"))
+        except Exception:
+            pass
+    if not cells:
+        issue("review", "drawio_unverified", "No readable mxCell elements")
         return
     values = {}
     for cell in cells:
@@ -182,7 +302,8 @@ def check_drawio(svg, drawio, issue):
         if any(ch in value for ch in ("⁼", "₌")):
             issue("review", "drawio_math_baseline", {"cell": cell.get("id"), "text": value[:160]})
         if value:
-            values.setdefault(compact(value), []).append(cell)
+            plain = html.unescape(re.sub(r"<[^>]+>", "", value))
+            values.setdefault(compact(plain), []).append(cell)
     for el in ET.parse(svg).iter():
         if el.tag.split("}")[-1] != "text":
             continue
@@ -244,26 +365,40 @@ def review(spec_path):
         embedded = bool(actual) and actual in page
         if not embedded:
             issue("review", "page_text_unverified", pdf.name)
-        panels = sorted({m[1] for line in raw.splitlines() if (m := PANEL.match(compact(line)))})
+        panels = extract_figure_panels(raw)
         caption = ""
+        raw_caption = ""
         if entry.get("caption_start") and entry.get("caption_end"):
             start, end = compact(entry["caption_start"]), compact(entry["caption_end"])
             if start and end and page.count(start) == 1:
                 tail = page.split(start, 1)[1]
                 if tail.count(end) == 1:
                     caption = start + tail.split(end, 1)[0] + end
+            raw_page_nfkc = unicodedata.normalize("NFKC", pages[number - 1])
+            rs_toks = unicodedata.normalize("NFKC", entry["caption_start"]).split()
+            re_toks = unicodedata.normalize("NFKC", entry["caption_end"]).split()
+            if rs_toks and re_toks:
+                rs_pat = r"\s+".join(re.escape(t) for t in rs_toks)
+                re_pat = r"\s+".join(re.escape(t) for t in re_toks)
+                s_hits = list(re.finditer(rs_pat, raw_page_nfkc))
+                if len(s_hits) == 1:
+                    rtail = raw_page_nfkc[s_hits[0].start():]
+                    e_hits = list(re.finditer(re_pat, rtail[s_hits[0].end() - s_hits[0].start():]))
+                    if len(e_hits) == 1:
+                        end_off = (s_hits[0].end() - s_hits[0].start()) + e_hits[0].end()
+                        raw_caption = rtail[:end_off]
         if not caption:
             issue("review", "caption_unverified", fig)
         else:
-            expected = sorted(set(PANEL.findall(caption)))
+            expected = extract_caption_panels(raw_caption or caption, caption)
             if panels != expected:
                 issue("review", "panel_mismatch", {"printed": panels, "caption": expected})
-        refs = [[v for v in m.groups() if v] for m in EQ_REF.finditer(actual)]
-        bindings = entry.get("equation_refs", [])
-        if len(refs) != len(bindings):
-            issue("review", "unmapped_equations", {"printed": refs, "bindings": bindings})
-        else:
-            for position, (seen, keys) in enumerate(zip(refs, bindings), 1):
+
+        def _check_eq_refs(found_refs, bindings, unmapped_code, mismatch_code, block_on_mismatch):
+            if len(found_refs) != len(bindings):
+                issue("review", unmapped_code, {"printed": found_refs, "bindings": bindings})
+                return
+            for position, (seen, keys) in enumerate(zip(found_refs, bindings), 1):
                 if not isinstance(keys, list) or len(keys) not in (1, 2):
                     raise ValueError(f"Expected one or two anchor keys for {fig}")
                 if any(len(eqs.get(k, [])) != 1 for k in keys):
@@ -271,8 +406,17 @@ def review(spec_path):
                     continue
                 wanted = [eqs[k][0]["number"] for k in keys]
                 if seen != wanted:
-                    issue("block" if embedded else "review", "equation_mismatch",
+                    issue("block" if block_on_mismatch else "review", mismatch_code,
                           {"occurrence": position, "printed": seen, "expected": wanted, "anchors": keys})
+
+        refs = [[v for v in m.groups() if v] for m in EQ_REF.finditer(actual)]
+        _check_eq_refs(refs, entry.get("equation_refs", []), "unmapped_equations", "equation_mismatch", embedded)
+        cap_refs = [[v for v in m.groups() if v] for m in EQ_REF.finditer(caption)] if caption else []
+        if "caption_equation_refs" in entry:
+            if not caption:
+                issue("review", "unmapped_caption_equations", {"printed": [], "bindings": entry["caption_equation_refs"]})
+            else:
+                _check_eq_refs(cap_refs, entry["caption_equation_refs"], "unmapped_caption_equations", "caption_equation_mismatch", True)
         for im in images:
             if im["min_ppi"] < threshold:
                 issue("review", "low_effective_ppi", im)
@@ -289,7 +433,8 @@ def review(spec_path):
         for warning in entry.get("export_warnings", []):
             issue("review", "export_warning", warning)
         rows.append(dict(id=fig, page=number, pdf_sha256=digest(pdf), figure_text_found=embedded,
-                         panels=panels, equation_refs=refs, rasters=images, assets=names))
+                         panels=panels, equation_refs=refs, caption_equation_refs=cap_refs,
+                         rasters=images, assets=names))
     if not rows:
         raise ValueError("Provide at least one figure")
     status = "BLOCK" if any(i["severity"] == "block" for i in issues) else "REVIEW" if issues else "CHECKS_CLEAR"

@@ -15,6 +15,7 @@ fi
 mkdir -p "$TARGET"
 rm -rf "$DEST"
 cp -R "$SOURCE" "$DEST"
+find "$DEST" -type d -name "__pycache__" -exec rm -rf {} +
 
 echo "Installed '$SKILL_NAME' -> $DEST"
 echo "Quick check: uv run \"$DEST/scripts/figure_cli.py\" detect-env --output env.json"

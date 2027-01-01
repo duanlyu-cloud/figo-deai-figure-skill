@@ -16,6 +16,7 @@ if (Test-Path $Dest) {
     Remove-Item -Recurse -Force $Dest
 }
 Copy-Item -Recurse -Force $Source $Dest
+Get-ChildItem -Path $Dest -Directory -Recurse -Filter "__pycache__" | Remove-Item -Recurse -Force
 
 Write-Host "Installed '$SkillName' -> $Dest" -ForegroundColor Green
 Write-Host "Quick check: uv run `"$Dest\scripts\figure_cli.py`" detect-env --output env.json"

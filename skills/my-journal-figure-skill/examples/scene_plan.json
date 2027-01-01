@@ -2,23 +2,100 @@
   "profile": "scene",
   "focus": "Original and replanned routes share their coordinates.",
   "claim": "One circular exclusion changes a least-cost path.",
-  "reading_order": "Height, then expanded cells, then paired paths. Compare accumulated costs.",
+  "reading_order": "Height field, then expanded cells, then paired routes, then accumulated costs.",
   "panels": [
     {
-      "id": "example",
+      "id": "a",
       "role": "method",
-      "method": "A*",
-      "input": "120 by 80 cost grid and shared endpoints",
-      "output": "Visited cells, optimal paths and costs",
-      "claim": "One circular exclusion changes a least-cost path.",
-      "visible": "Original and replanned routes share their coordinates.",
+      "method": "Synthetic elevation and traversal cost field",
+      "input": "120 by 80 normalized grid coordinates",
+      "output": "Dimensionless terrain height z and traversal cost c = 1 + 9 z^2",
+      "claim": "A smooth synthetic elevation field defines the shared traversal cost surface.",
+      "visible": "Shaded contour relief with height colorbar and cost definition.",
       "assets": [
         {
           "kind": "simulation",
-          "method": "A*",
+          "file": "relief.png",
+          "method": "Synthetic elevation and quadratic cost grid",
+          "code": "algorithm_cases.py#scene",
+          "inputs": "120 by 80 normalized grid coordinates",
+          "parameters": "c = 1 + 9 z^2, iso-lines at 0.1 height intervals",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    },
+    {
+      "id": "b",
+      "role": "method",
+      "method": "A* frontier expansion",
+      "input": "120 by 80 cost grid, shared endpoints and optional circular exclusion",
+      "output": "Expanded cell sets before (7,179) and after (5,486) the exclusion",
+      "claim": "Inserting a circular exclusion changes the set of cells expanded by A*.",
+      "visible": "Paired visited regions on the shared terrain with the circular obstacle highlighted.",
+      "assets": [
+        {
+          "kind": "simulation",
+          "file": "visited-before.png",
+          "method": "Eight-neighbor A* expansion without exclusion",
           "code": "algorithm_cases.py#scene",
           "inputs": "120 by 80 cost grid and shared endpoints",
-          "parameters": "Eight neighbors, Euclidean lower bound, radius 14 grid units",
+          "parameters": "Eight neighbors, Euclidean lower bound, no diagonal corner cutting",
+          "seed": "deterministic",
+          "executed": true
+        },
+        {
+          "kind": "simulation",
+          "file": "visited-after.png",
+          "method": "Eight-neighbor A* expansion with circular exclusion",
+          "code": "algorithm_cases.py#scene",
+          "inputs": "120 by 80 cost grid, shared endpoints and circular exclusion",
+          "parameters": "Eight neighbors, Euclidean lower bound, radius 14 grid cells",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "role": "result",
+      "claim": "One circular exclusion reroutes the least-cost A* path and raises total cost from 221.9 to 228.8.",
+      "visible": "Original and replanned routes share identical terrain coordinates, start and goal.",
+      "assets": [
+        {
+          "kind": "simulation",
+          "file": "route-before.png",
+          "method": "A* initial least-cost route",
+          "code": "algorithm_cases.py#scene",
+          "inputs": "120 by 80 cost grid and shared endpoints",
+          "parameters": "Eight neighbors, midpoint-averaged edge cost",
+          "seed": "deterministic",
+          "executed": true
+        },
+        {
+          "kind": "simulation",
+          "file": "route-after.png",
+          "method": "A* replanned least-cost route around exclusion",
+          "code": "algorithm_cases.py#scene",
+          "inputs": "120 by 80 cost grid, shared endpoints and radius-14 exclusion",
+          "parameters": "Eight neighbors, midpoint-averaged edge cost, radius 14 grid cells",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    },
+    {
+      "id": "d",
+      "role": "result",
+      "claim": "Accumulated cost curves show how the detour trades slightly longer path length for obstacle clearance.",
+      "visible": "Matched cumulative cost profiles against path length in grid cells for Initial and Replanned routes.",
+      "assets": [
+        {
+          "kind": "computed",
+          "method": "Cumulative midpoint-averaged path cost integration",
+          "code": "algorithm_cases.py#scene",
+          "inputs": "Initial and replanned A* paths on the 120 by 80 cost grid",
+          "parameters": "Euclidean step lengths in grid cells, midpoint cost integral",
           "seed": "deterministic",
           "executed": true
         }

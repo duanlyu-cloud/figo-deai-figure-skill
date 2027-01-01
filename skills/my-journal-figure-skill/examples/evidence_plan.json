@@ -8,13 +8,14 @@
       "id": "a",
       "role": "object",
       "visible": "The operator, tripod and optical device remain recognizable.",
-      "claim": "This is the input to the detector.",
+      "claim": "This is the unmodified grayscale input to the detector.",
       "features": "Camera body, optics and tripod",
       "view": "Uncropped original frame",
       "interfaces": "Lens and support head",
       "assets": [
         {
           "kind": "photo",
+          "file": "camera.png",
           "source": "Lav Varshney, scikit-image data.camera, data/camera.png",
           "terms": "CC0 1.0",
           "rights_checked": true,
@@ -27,20 +28,49 @@
       ]
     },
     {
-      "id": "bc",
+      "id": "b",
       "role": "method",
       "method": "Harris corner detector",
       "input": "Original 512 by 512 grayscale photograph",
-      "output": "Score ranks and peak locations",
-      "visible": "Top 24 selected peaks share the full frame with the input.",
-      "claim": "Ranked local gradient responses, without semantic ground truth.",
+      "output": "Structure tensor response R and ranked local peaks",
+      "visible": "Second-moment definition and normalized peak rank curve with top-24 cutoff.",
+      "claim": "Top 24 responses are selected strictly by normalized Harris rank after 13 by 13 non-maximum suppression.",
       "assets": [
         {
           "kind": "computed",
-          "method": "Harris response and local peak selection",
+          "method": "Harris response and local peak ranking",
           "code": "algorithm_cases.py#harris",
           "inputs": "data/camera.png",
           "parameters": "5 by 5 window, coefficient 0.04, 13 by 13 peak window, 1% cutoff",
+          "seed": "deterministic",
+          "executed": true
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "role": "result",
+      "visible": "Top 24 selected peaks share the exact full frame with panel (a).",
+      "claim": "Ranked local gradient responses plotted on the unmodified frame, without semantic ground truth.",
+      "assets": [
+        {
+          "kind": "photo",
+          "file": "camera.png",
+          "source": "Lav Varshney, scikit-image data.camera, data/camera.png",
+          "terms": "CC0 1.0",
+          "rights_checked": true,
+          "verified": true,
+          "object_id": "camera",
+          "variant": "data.camera",
+          "view": "Full 512 by 512 frame with vector peak overlays",
+          "anchor": "Operator, lens and tripod"
+        },
+        {
+          "kind": "computed",
+          "method": "Harris local peak overlay",
+          "code": "algorithm_cases.py#harris",
+          "inputs": "data/camera.png",
+          "parameters": "5 by 5 window, coefficient 0.04, 13 by 13 peak window, 1% cutoff, top 24 peaks",
           "seed": "deterministic",
           "executed": true
         }
